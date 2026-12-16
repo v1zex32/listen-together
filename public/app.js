@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let ws, widget, loadedId = null, readyId = null;
 let me = null, isOwner = false, token = localStorage.getItem('lt-token');
-let currentRoom = null, friends = [], myRoomsList = [], statuses = {}, viewed = null;
+let lastfmName = null, lastfmEnabled = false, currentRoom = null, friends = [], myRoomsList = [], statuses = {}, viewed = null;
 let lastServerKey = null, roomState = null, clockOffset = 0, suppressUntil = 0, duration = 0, dragging = false, lastStatus = null;
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
@@ -19,7 +19,7 @@ function redrawAll() {
 }
 
 // ---------- Екрани ----------
-function show(screen) { for (const id of ['auth', 'home', 'app', 'ext']) $(id).hidden = id !== screen; }
+function show(screen) { for (const id of ['auth', 'home', 'app', 'ext', 'android']) $(id).hidden = id !== screen; }
 async function apiCall(method, url, body) {
   const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({ error: 'server' }));
@@ -62,17 +62,17 @@ async function boot() {
   if (!token) { show('auth'); setMode(false); return; }
   try {
     const r = await apiCall('GET', '/api/me');
-    me = r.user; friends = r.friends; myRoomsList = r.rooms;
+    me = r.user; friends = r.friends; myRoomsList = r.rooms; lastfmName = r.lastfm; lastfmEnabled = r.lastfmEnabled;
   } catch { return; }
   connect();
   const m = location.pathname.match(/^\/room\/(\d{6})$/);
-  if (m) enterRoom(m[1], true); else if (location.pathname === '/extension') show('ext'); else goHome(true);
+  if (m) enterRoom(m[1], true); else if (location.pathname === '/extension') show('ext'); else if (location.pathname === '/android') show('android'); else goHome(true);
   setTimeout(renderHome, 1500);   // розширення ставить позначку трохи пізніше за завантаження сторінки
 }
 window.addEventListener('popstate', () => {
   if (!me) return;
   const m = location.pathname.match(/^\/room\/(\d{6})$/);
-  if (m) enterRoom(m[1], true); else if (location.pathname === '/extension') show('ext'); else goHome(true);
+  if (m) enterRoom(m[1], true); else if (location.pathname === '/extension') show('ext'); else if (location.pathname === '/android') show('android'); else goHome(true);
   setTimeout(renderHome, 1500);   // розширення ставить позначку трохи пізніше за завантаження сторінки
 });
 
@@ -108,6 +108,7 @@ const sendWatch = () => send({ type: 'watch', ids: [...friends.map(f => f.id), .
 
 function statusLine(st) {
   if (!st || !st.online) return t('offline');
+  if (st.source === 'phone' && st.track) return st.room ? t('onPhone') + ' · ' + t('inRoomNamed', { room: st.room.name }) : t('onPhone');
   if (st.source === 'soundcloud' && st.track) return st.room ? t('onSoundCloud') + ' · ' + t('inRoomNamed', { room: st.room.name }) : t('onSoundCloud');
   return st.room ? t('inRoomNamed', { room: st.room.name }) : t('onlineNoRoom');
 }
@@ -129,9 +130,18 @@ function personRow(u, st, actions) {
 const hasExtension = () => document.documentElement.dataset.ltExtension === '1';
 $('extHowBtn').onclick = () => { history.pushState(null, '', '/extension'); show('ext'); };
 $('extBack').onclick = () => goHome();
+$('androidHowBtn').onclick = () => { history.pushState(null, '', '/android'); show('android'); };
+$('androidBack').onclick = () => goHome();
+$('lfmForm').onsubmit = async (e) => {
+  e.preventDefault(); $('lfmErr').textContent = '';
+  try { lastfmName = (await apiCall('PUT', '/api/lastfm', { name: $('lfmName').value.trim() })).lastfm; renderHome(); }
+  catch (err) { $('lfmErr').textContent = errText(err); }
+};
 function renderHome() {
   if (!me) return;
   $('extState').textContent = t(hasExtension() ? 'extOn' : 'extOff');
+  $('lfmState').textContent = (lastfmName ? t('lfmOn', { name: lastfmName }) : t('lfmOff')) + (lastfmEnabled ? '' : ' ' + t('lfmNotReady'));
+  if (document.activeElement !== $('lfmName')) $('lfmName').value = lastfmName || '';
   $('meName').textContent = me.name; $('meId').textContent = me.id;
   $('myRoomsCard').hidden = !myRoomsList.length; $('myRooms').innerHTML = '';
   for (const r of myRoomsList) {

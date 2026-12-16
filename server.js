@@ -59,8 +59,20 @@ async function api(req, res, p) {
     announce(me.id);
     return json(res, 200, {});
   }
+  if (req.method === 'PUT' && p === '/api/lastfm') {   // ім'я на Last.fm, звідки брати трек із телефону
+    const b = await readBody(req); const name = String(b.name || '').trim();
+    if (name && !LASTFM_NAME.test(name)) return json(res, 400, { error: 'badLastfm' });
+    if (name && LASTFM_KEY) {
+      const info = await lastfmCall({ method: 'user.getinfo', user: name });
+      if (!info || info.error) return json(res, 404, { error: 'noLastfm' });
+    }
+    await db.setLastfm(me.id, name || null);
+    if (!name) { lfm.delete(me.id); announce(me.id); } else pollLastfm([{ id: me.id, lastfm: name }]);
+    return json(res, 200, { lastfm: name || null });
+  }
   if (req.method === 'POST' && p === '/api/logout') { await db.logout(tokenOf(req)); return json(res, 200, {}); }
-  if (req.method === 'GET' && p === '/api/me') return json(res, 200, { user: me, friends: await db.friendsOf(me.id), rooms: await db.myRooms(me.id) });
+  if (req.method === 'GET' && p === '/api/me') return json(res, 200, { user: me, friends: await db.friendsOf(me.id), rooms: await db.myRooms(me.id),
+    lastfm: await db.getLastfm(me.id), lastfmEnabled: !!LASTFM_KEY });
   let m;
   if (req.method === 'GET' && (m = p.match(/^\/api\/users\/(\d+)$/))) {
     const u = await db.getUser(m[1]); return u ? json(res, 200, { user: u }) : json(res, 404, { error: 'noUser' });
@@ -90,7 +102,7 @@ const server = http.createServer(async (req, res) => {
   if (p.startsWith('/api/')) {
     try { return await api(req, res, p); } catch (e) { console.error(e); return json(res, 500, { error: 'server' }); }
   }
-  if (p === '/' || p === '/extension' || p.startsWith('/room/')) p = '/index.html';
+  if (p === '/' || p === '/extension' || p === '/android' || p.startsWith('/room/')) p = '/index.html';
   const file = path.normalize(path.join(PUBLIC, p));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -107,7 +119,41 @@ const live = new Map();    // roomId -> { info, current, queue, playing, positio
 let nextItem = 1;
 const external = new Map();  // userId -> трек із SoundCloud (від розширення) і коли він прийшов
 const EXTERNAL_TTL = 90000;   // розширення нагадує кожні 30 с; якщо 90 с тиші — вважаємо, що людина вже не слухає
-setInterval(() => { for (const [id, t] of external) if (now() - t.at > EXTERNAL_TTL) { external.delete(id); announce(id); } }, 15000);
+const lfm = new Map();       // userId -> трек, який Last.fm показує як «зараз грає» (скробблер на телефоні)
+setInterval(() => {
+  for (const map of [external, lfm]) for (const [id, t] of map) if (now() - t.at > EXTERNAL_TTL) { map.delete(id); announce(id); }
+}, 15000);
+
+// ---------- Last.fm: що людина слухає на телефоні ----------
+const LASTFM_KEY = process.env.LASTFM_API_KEY || '';
+const LASTFM_API = process.env.LASTFM_API_URL || 'https://ws.audioscrobbler.com/2.0/';
+const LASTFM_NAME = /^[A-Za-z][A-Za-z0-9_-]{1,14}$/;
+async function lastfmCall(params) {
+  try {
+    const r = await fetch(LASTFM_API + '?' + new URLSearchParams({ ...params, api_key: LASTFM_KEY, format: 'json' }), { signal: AbortSignal.timeout(5000) });
+    return await r.json();
+  } catch { return null; }
+}
+async function pollLastfm(rows) {
+  if (!LASTFM_KEY) return;
+  for (const { id, lastfm } of rows) {
+    const j = await lastfmCall({ method: 'user.getrecenttracks', user: lastfm, limit: 1 });
+    const tr = j && j.recenttracks && [].concat(j.recenttracks.track || [])[0];
+    const before = JSON.stringify(lfm.get(id) && { ...lfm.get(id), at: 0 });
+    if (tr && tr['@attr'] && tr['@attr'].nowplaying === 'true') {
+      const img = [].concat(tr.image || []).map(i => i['#text']).filter(Boolean).pop() || '';
+      const artist = (tr.artist && (tr.artist['#text'] || tr.artist.name)) || '';
+      lfm.set(id, { title: (artist ? artist + ' — ' : '') + tr.name, url: /^https:\/\//.test(tr.url || '') ? tr.url : '', artwork: /^https:\/\//.test(img) ? img : '', playing: true, at: now() });
+    } else if (j && j.recenttracks) lfm.delete(id);
+    else continue;   // Last.fm не відповів — нічого не змінюємо
+    if (JSON.stringify(lfm.get(id) && { ...lfm.get(id), at: 0 }) !== before) announce(id);
+  }
+}
+// Раз на 30 секунд перевіряємо тих, за ким зараз хтось стежить (друзі онлайн), щоб не смикати Last.fm даремно
+setInterval(async () => {
+  const watched = new Set(); for (const c of conns.values()) for (const id of c.watch) watched.add(id);
+  if (watched.size) pollLastfm(await db.lastfmOf([...watched]).catch(() => []));
+}, 30000);
 
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
 const inRoom = (roomId) => [...conns.entries()].filter(([, c]) => c.room === roomId);
@@ -128,14 +174,21 @@ const pushState = (roomId, extra = {}) => { if (!live.has(roomId)) return; const
 function statusOf(userId) {
   const mine = [...conns.values()].filter(c => c.user.id === userId);
   const ext = external.get(userId);
+  const phone = lfm.get(userId);
   const extTrack = ext ? { title: ext.title, url: ext.url, artwork: ext.artwork, playing: ext.playing } : null;
-  if (!mine.length) return ext ? { online: true, room: null, track: extTrack, source: 'soundcloud' } : { online: false };
+  const phoneTrack = phone ? { title: phone.title, url: phone.url, artwork: phone.artwork, playing: true } : null;
+  if (!mine.length) {
+    if (ext && (ext.playing || !phone)) return { online: true, room: null, track: extTrack, source: 'soundcloud' };
+    if (phone) return { online: true, room: null, track: phoneTrack, source: 'phone' };
+    return ext ? { online: true, room: null, track: extTrack, source: 'soundcloud' } : { online: false };
+  }
   const best = mine.find(c => c.track && c.track.playing) || mine.find(c => c.room) || mine[0];
   const r = best.room && live.get(best.room);
   const room = r ? { id: r.info.id, name: r.info.name } : null;
   // Що грає в нашій кімнаті — важливіше; інакше показуємо SoundCloud
   if (best.track && best.track.playing) return { online: true, room, track: best.track, source: 'room' };
   if (ext && (ext.playing || !best.track)) return { online: true, room, track: extTrack, source: 'soundcloud' };
+  if (phone) return { online: true, room, track: phoneTrack, source: 'phone' };
   return { online: true, room, track: best.track || null, source: 'room' };
 }
 function announce(userId) {
