@@ -4,12 +4,15 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const db = require('./db');
+const mailer = require('./mailer');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.zip': 'application/zip' };
 const DEFAULT_SETTINGS = { control: false, add: true, vote: true, skip: false };   // що можуть звичайні слухачі
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+const LANGS = ['uk', 'en', 'es', 'zh'];
 const LOGIN = /^[\p{L}\p{N}_.-]{3,20}$/u;   // ім'я користувача: літери будь-якої мови, цифри, _ . -
 const ROOM_ID = /^\d{6}$/;
 const SC_URL = /^https:\/\/(www\.|m\.|on\.)?soundcloud\.com\/\S+$/;
@@ -17,6 +20,7 @@ const now = () => Date.now();
 
 // ---------- HTTP: сторінки й API ----------
 // Захист від підбору пароля і масових реєстрацій: рахуємо спроби з однієї адреси
+const codeSentAt = new Map();   // userId -> коли востаннє надсилали код
 const counters = { fail: new Map(), reg: new Map() };
 const LIMITS = { fail: [10, 600000], reg: [20, 3600000] };   // 10 невдалих входів за 10 хв, 20 реєстрацій за годину
 function recent(kind, ip) { const [, win] = LIMITS[kind]; const t = (counters[kind].get(ip) || []).filter(x => now() - x < win); counters[kind].set(ip, t); return t; }
@@ -28,22 +32,57 @@ const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer /, '
 
 async function api(req, res, p) {
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
+  const lang = (b) => LANGS.includes(b.lang) ? b.lang : 'uk';
+  // Надсилаємо код на пошту (не частіше ніж раз на хвилину для однієї людини)
+  async function sendCode(userId, email, l) {
+    const last = codeSentAt.get(userId) || 0;
+    if (now() - last < 60000) return 'wait';
+    codeSentAt.set(userId, now());
+    return (await mailer.sendCode(email, await db.newEmailCode(userId), l)) ? 'sent' : 'mailFailed';
+  }
   if (req.method === 'POST' && p === '/api/register') {
     if (tooMany('reg', ip)) return json(res, 429, { error: 'tooMany' });
     const b = await readBody(req);
-    const login = String(b.login || '').trim(), pw = String(b.password || '');
+    const email = String(b.email || '').trim().toLowerCase(), login = String(b.login || '').trim(), pw = String(b.password || '');
+    if (!EMAIL.test(email)) return json(res, 400, { error: 'badEmail' });
     if (!LOGIN.test(login)) return json(res, 400, { error: 'badLogin' });
     if (pw.length < 6) return json(res, 400, { error: 'badPassword' });
-    const r = await db.createUser(login, pw);
-    if (!r) return json(res, 409, { error: 'loginTaken' });
+    const r = await db.createUser(email, login, pw);
+    if (r.error) return json(res, 409, { error: r.error });
     count('reg', ip);
+    // Поки сервіс листів не налаштований, пускаємо без підтвердження, щоб сайт не зламався
+    if (!mailer.enabled() && !process.env.DEV_FAKE_MAIL) return json(res, 200, await db.verifyWithoutCode(r.user.id));
+    codeSentAt.delete(r.user.id);
+    const sent = await sendCode(r.user.id, email, lang(b));
+    if (sent === 'mailFailed') return json(res, 502, { error: 'mailFailed' });
+    return json(res, 200, { needCode: true, email });
+  }
+  if (req.method === 'POST' && p === '/api/verify') {
+    if (tooMany('fail', ip)) return json(res, 429, { error: 'tooMany' });
+    const b = await readBody(req);
+    const r = await db.verifyEmailCode(String(b.email || '').trim(), String(b.code || '').replace(/\D/g, ''));
+    if (r.error) { count('fail', ip); return json(res, 400, { error: r.error }); }
     return json(res, 200, r);
+  }
+  if (req.method === 'POST' && p === '/api/resend') {
+    const b = await readBody(req);
+    const u = await db.userByEmail(String(b.email || '').trim());
+    if (!u || u.verified) return json(res, 200, {});   // нічого не розповідаємо про чужі пошти
+    const sent = await sendCode(u.id, u.email, lang(b));
+    if (sent === 'wait') return json(res, 429, { error: 'waitMinute' });
+    if (sent === 'mailFailed') return json(res, 502, { error: 'mailFailed' });
+    return json(res, 200, {});
   }
   if (req.method === 'POST' && p === '/api/login') {
     if (tooMany('fail', ip)) return json(res, 429, { error: 'tooMany' });
     const b = await readBody(req);
     const r = await db.login(String(b.login || '').trim(), String(b.password || ''));
     if (!r) { count('fail', ip); return json(res, 401, { error: 'wrongLogin' }); }
+    if (r.error === 'notVerified') {   // пошту ще не підтвердили — надсилаємо новий код
+      const sent = await sendCode(r.userId, r.email, lang(b));
+      if (sent === 'mailFailed') return json(res, 502, { error: 'mailFailed' });
+      return json(res, 200, { needCode: true, email: r.email });
+    }
     return json(res, 200, r);
   }
   const me = await db.userByToken(tokenOf(req));
@@ -120,6 +159,7 @@ let nextItem = 1;
 const external = new Map();  // userId -> трек із SoundCloud (від розширення) і коли він прийшов
 const EXTERNAL_TTL = 90000;   // розширення нагадує кожні 30 с; якщо 90 с тиші — вважаємо, що людина вже не слухає
 const phoneNow = new Map();  // userId -> трек, який ListenBrainz показує як «зараз грає» (скробблер на телефоні)
+setInterval(() => db.cleanupUnverified().catch(() => {}), 3600000);   // раз на годину прибираємо незавершені реєстрації
 setInterval(() => {
   for (const map of [external, phoneNow]) for (const [id, t] of map) if (now() - t.at > EXTERNAL_TTL) { map.delete(id); announce(id); }
 }, 15000);

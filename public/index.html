@@ -23,11 +23,21 @@
   <p class="muted" data-i18n="tagline"></p>
   <div class="tabs"><button id="tabLogin" class="on" data-i18n="login"></button><button id="tabRegister" class="ghost" data-i18n="register"></button></div>
   <form id="authForm" class="stack">
-    <label><span data-i18n="loginName"></span><input id="aLogin" autocomplete="username" maxlength="20" data-i18n-ph="loginPh" autocapitalize="none"></label>
+    <label id="aEmailRow" hidden><span data-i18n="email"></span><input id="aEmail" type="email" autocomplete="email" maxlength="254" data-i18n-ph="emailPh"></label>
+    <label><span id="aLoginLabel" data-i18n="loginOrEmail"></span><input id="aLogin" autocomplete="username" maxlength="254" data-i18n-ph="loginPh" autocapitalize="none"></label>
     <p id="idHint" class="muted small" data-i18n="loginHint" hidden></p>
     <label><span data-i18n="password"></span><input id="aPw" type="password" autocomplete="current-password"></label>
     <button id="authBtn" data-i18n="login"></button>
     <p id="authErr" class="err small"></p>
+  </form>
+  <form id="codeForm" class="stack" hidden>
+    <p id="codeInfo"></p>
+    <label><span data-i18n="code"></span><input id="aCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="mono"></label>
+    <button data-i18n="confirm"></button>
+    <button type="button" id="resendBtn" class="ghost" data-i18n="resend"></button>
+    <button type="button" id="codeBack" class="ghost" data-i18n="back"></button>
+    <p class="muted small" data-i18n="checkSpam"></p>
+    <p id="codeErr" class="err small"></p>
   </form>
 </section>
 

@@ -34,7 +34,10 @@ let regMode = false;
 function setMode(reg) {
   regMode = reg;
   $('tabLogin').className = reg ? 'ghost' : 'on'; $('tabRegister').className = reg ? 'on' : 'ghost';
-  $('idHint').hidden = !reg;
+  $('idHint').hidden = !reg; $('aEmailRow').hidden = !reg;
+  $('aLoginLabel').textContent = t(reg ? 'loginName' : 'loginOrEmail'); $('aLoginLabel').dataset.i18n = reg ? 'loginName' : 'loginOrEmail';
+  $('aLogin').maxLength = reg ? 20 : 254;
+  $('authForm').hidden = false; $('codeForm').hidden = true;
   $('aPw').autocomplete = reg ? 'new-password' : 'current-password';
   $('authBtn').textContent = t(reg ? 'register' : 'login'); $('authErr').textContent = '';
 }
@@ -42,13 +45,32 @@ $('tabLogin').onclick = () => setMode(false);
 $('tabRegister').onclick = () => setMode(true);
 $('authForm').onsubmit = async (e) => {
   e.preventDefault(); $('authErr').textContent = '';
-  const body = { login: $('aLogin').value.trim(), password: $('aPw').value };
+  const body = { login: $('aLogin').value.trim(), password: $('aPw').value, lang: LANG };
+  if (regMode) body.email = $('aEmail').value.trim();
   try {
     const r = await apiCall('POST', regMode ? '/api/register' : '/api/login', body);
-    token = r.token; localStorage.setItem('lt-token', token); $('aPw').value = '';
-    await boot();
+    if (r.needCode) return askCode(r.email);
+    loggedIn(r.token);
   } catch (err) { $('authErr').textContent = errText(err); }
 };
+// Підтвердження пошти кодом із листа
+let codeEmail = null;
+function askCode(email) {
+  codeEmail = email; $('authForm').hidden = true; $('codeForm').hidden = false;
+  $('codeInfo').textContent = t('codeSent', { email }); $('aCode').value = ''; $('codeErr').textContent = ''; $('aCode').focus();
+}
+$('codeForm').onsubmit = async (e) => {
+  e.preventDefault(); $('codeErr').textContent = '';
+  try { loggedIn((await apiCall('POST', '/api/verify', { email: codeEmail, code: $('aCode').value })).token); }
+  catch (err) { $('codeErr').textContent = errText(err); }
+};
+$('resendBtn').onclick = async () => {
+  $('codeErr').textContent = '';
+  try { await apiCall('POST', '/api/resend', { email: codeEmail, lang: LANG }); $('codeErr').textContent = t('codeResent'); }
+  catch (err) { $('codeErr').textContent = errText(err); }
+};
+$('codeBack').onclick = () => setMode(regMode);
+async function loggedIn(newToken) { token = newToken; localStorage.setItem('lt-token', token); $('aPw').value = ''; await boot(); }
 function signOut() {
   token = null; me = null; localStorage.removeItem('lt-token');
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
