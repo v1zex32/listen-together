@@ -97,6 +97,8 @@ async function api(req, res, p) {
       position: Number.isFinite(+t.position) && t.position !== null && t.position !== '' ? Math.max(0, +t.position) : null });
     else external.delete(me.id);
     announce(me.id);
+    { const rooms = [...live.values()].filter(r => r.info.linked && r.info.owner_id === me.id);
+      console.log(`розширення: user ${me.id} трек=${ok ? 'так' : 'ні'} посилання=${url ? 'так' : 'НЕМАЄ'} позиція=${t && t.position != null ? Math.round(t.position / 1000) + 'с' : 'немає'} грає=${!!(t && t.playing)} привʼязаних кімнат=${rooms.length} людей у них=${rooms.reduce((n, r) => n + inRoom(r.info.id).length, 0)}`); }
     if (ok) followOwner(me.id, { title: t.title.trim().slice(0, 200), url, playing: !!t.playing,
       position: Number.isFinite(+t.position) && t.position !== null && t.position !== '' ? Math.max(0, +t.position) : null }, 'pc');
     return json(res, 200, {});
@@ -368,7 +370,7 @@ wss.on('connection', (ws) => {
       return pushState(c.room, { byName: c.user.name, action: 'settings' });
     }
     if (m.type === 'link' && isOwner) {
-      s.info.linked = !!m.on;
+      s.info.linked = !!m.on; console.log(`кімната ${s.info.id}: привʼязка ${s.info.linked ? 'увімкнена' : 'вимкнена'}`);
       await db.saveRoomSettings(s.info.id, { ...s.info.settings, linked: s.info.linked });
       if (s.info.linked) {
         const ext = external.get(s.info.owner_id);
