@@ -69,3 +69,8 @@ button:disabled{opacity:.35;cursor:not-allowed}button:disabled:hover{background:
 button.mini{padding:4px 8px;font-size:.65rem;margin-left:6px;vertical-align:middle}
 form input{min-width:0;flex:1}
 .layout>*{min-width:0}
+.narrow-wide{max-width:640px}
+.btnlink{display:inline-block;background:var(--fg);color:var(--bg);border:1px solid var(--fg);padding:11px 16px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;text-decoration:none;margin:8px 0 14px}
+.btnlink:hover{background:var(--bg);color:var(--fg)}
+.steps{list-style:decimal;padding-left:22px;line-height:1.6}.steps li{margin:6px 0}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--dim);padding:0 4px}

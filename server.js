@@ -8,7 +8,7 @@ const db = require('./db');
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
-  '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.zip': 'application/zip' };
 const DEFAULT_SETTINGS = { control: false, add: true, vote: true, skip: false };   // що можуть звичайні слухачі
 const LOGIN = /^[\p{L}\p{N}_.-]{3,20}$/u;   // ім'я користувача: літери будь-якої мови, цифри, _ . -
 const ROOM_ID = /^\d{6}$/;
@@ -49,6 +49,16 @@ async function api(req, res, p) {
   const me = await db.userByToken(tokenOf(req));
   if (!me) return json(res, 401, { error: 'notLoggedIn' });
 
+  if (req.method === 'POST' && p === '/api/nowplaying') {   // від розширення: що людина слухає на самому SoundCloud
+    const b = await readBody(req); const t = b.track;
+    const ok = t && typeof t.title === 'string' && t.title.trim();
+    const url = ok && SC_URL.test(String(t.url || '')) ? String(t.url).slice(0, 500) : '';
+    const art = ok && /^https:\/\//.test(String(t.artwork || '')) ? String(t.artwork).slice(0, 500) : '';
+    if (ok) external.set(me.id, { title: t.title.trim().slice(0, 200), url, artwork: art, playing: !!t.playing, at: now() });
+    else external.delete(me.id);
+    announce(me.id);
+    return json(res, 200, {});
+  }
   if (req.method === 'POST' && p === '/api/logout') { await db.logout(tokenOf(req)); return json(res, 200, {}); }
   if (req.method === 'GET' && p === '/api/me') return json(res, 200, { user: me, friends: await db.friendsOf(me.id), rooms: await db.myRooms(me.id) });
   let m;
@@ -80,7 +90,7 @@ const server = http.createServer(async (req, res) => {
   if (p.startsWith('/api/')) {
     try { return await api(req, res, p); } catch (e) { console.error(e); return json(res, 500, { error: 'server' }); }
   }
-  if (p === '/' || p.startsWith('/room/') || p.startsWith('/u/')) p = '/index.html';
+  if (p === '/' || p === '/extension' || p.startsWith('/room/')) p = '/index.html';
   const file = path.normalize(path.join(PUBLIC, p));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -95,6 +105,9 @@ const wss = new WebSocketServer({ server });
 const conns = new Map();   // ws -> { user:{id,name}, room:id|null, track, watch:Set }
 const live = new Map();    // roomId -> { info, current, queue, playing, position, updatedAt, votes }
 let nextItem = 1;
+const external = new Map();  // userId -> трек із SoundCloud (від розширення) і коли він прийшов
+const EXTERNAL_TTL = 90000;   // розширення нагадує кожні 30 с; якщо 90 с тиші — вважаємо, що людина вже не слухає
+setInterval(() => { for (const [id, t] of external) if (now() - t.at > EXTERNAL_TTL) { external.delete(id); announce(id); } }, 15000);
 
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
 const inRoom = (roomId) => [...conns.entries()].filter(([, c]) => c.room === roomId);
@@ -114,10 +127,16 @@ const pushState = (roomId, extra = {}) => { if (!live.has(roomId)) return; const
 // Статус людини: онлайн чи ні, в якій кімнаті і що грає (з усіх її вкладок беремо «найцікавішу»)
 function statusOf(userId) {
   const mine = [...conns.values()].filter(c => c.user.id === userId);
-  if (!mine.length) return { online: false };
+  const ext = external.get(userId);
+  const extTrack = ext ? { title: ext.title, url: ext.url, artwork: ext.artwork, playing: ext.playing } : null;
+  if (!mine.length) return ext ? { online: true, room: null, track: extTrack, source: 'soundcloud' } : { online: false };
   const best = mine.find(c => c.track && c.track.playing) || mine.find(c => c.room) || mine[0];
   const r = best.room && live.get(best.room);
-  return { online: true, room: r ? { id: r.info.id, name: r.info.name } : null, track: best.track || null };
+  const room = r ? { id: r.info.id, name: r.info.name } : null;
+  // Що грає в нашій кімнаті — важливіше; інакше показуємо SoundCloud
+  if (best.track && best.track.playing) return { online: true, room, track: best.track, source: 'room' };
+  if (ext && (ext.playing || !best.track)) return { online: true, room, track: extTrack, source: 'soundcloud' };
+  return { online: true, room, track: best.track || null, source: 'room' };
 }
 function announce(userId) {
   const st = statusOf(userId);

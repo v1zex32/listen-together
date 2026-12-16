@@ -19,7 +19,7 @@ function redrawAll() {
 }
 
 // ---------- Екрани ----------
-function show(screen) { for (const id of ['auth', 'home', 'app']) $(id).hidden = id !== screen; }
+function show(screen) { for (const id of ['auth', 'home', 'app', 'ext']) $(id).hidden = id !== screen; }
 async function apiCall(method, url, body) {
   const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({ error: 'server' }));
@@ -66,12 +66,14 @@ async function boot() {
   } catch { return; }
   connect();
   const m = location.pathname.match(/^\/room\/(\d{6})$/);
-  if (m) enterRoom(m[1], true); else goHome(true);
+  if (m) enterRoom(m[1], true); else if (location.pathname === '/extension') show('ext'); else goHome(true);
+  setTimeout(renderHome, 1500);   // розширення ставить позначку трохи пізніше за завантаження сторінки
 }
 window.addEventListener('popstate', () => {
   if (!me) return;
   const m = location.pathname.match(/^\/room\/(\d{6})$/);
-  if (m) enterRoom(m[1], true); else goHome(true);
+  if (m) enterRoom(m[1], true); else if (location.pathname === '/extension') show('ext'); else goHome(true);
+  setTimeout(renderHome, 1500);   // розширення ставить позначку трохи пізніше за завантаження сторінки
 });
 
 // ---------- Головна ----------
@@ -106,6 +108,7 @@ const sendWatch = () => send({ type: 'watch', ids: [...friends.map(f => f.id), .
 
 function statusLine(st) {
   if (!st || !st.online) return t('offline');
+  if (st.source === 'soundcloud' && st.track) return st.room ? t('onSoundCloud') + ' · ' + t('inRoomNamed', { room: st.room.name }) : t('onSoundCloud');
   return st.room ? t('inRoomNamed', { room: st.room.name }) : t('onlineNoRoom');
 }
 function personRow(u, st, actions) {
@@ -123,8 +126,12 @@ function personRow(u, st, actions) {
   for (const [label, fn, ghost] of actions) { const b = document.createElement('button'); b.textContent = t(label); if (ghost) b.className = 'ghost'; b.onclick = fn; acts.append(b); }
   li.append(art, info, acts); return li;
 }
+const hasExtension = () => document.documentElement.dataset.ltExtension === '1';
+$('extHowBtn').onclick = () => { history.pushState(null, '', '/extension'); show('ext'); };
+$('extBack').onclick = () => goHome();
 function renderHome() {
   if (!me) return;
+  $('extState').textContent = t(hasExtension() ? 'extOn' : 'extOff');
   $('meName').textContent = me.name; $('meId').textContent = me.id;
   $('myRoomsCard').hidden = !myRoomsList.length; $('myRooms').innerHTML = '';
   for (const r of myRoomsList) {

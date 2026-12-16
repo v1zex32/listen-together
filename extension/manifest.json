@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Listen Together — SoundCloud",
+  "version": "0.1.0",
+  "description": "Показує друзям у Listen Together, що ти зараз слухаєш на SoundCloud.",
+  "icons": { "128": "icon128.png" },
+  "action": { "default_popup": "popup.html", "default_icon": { "128": "icon128.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://*.onrender.com/*", "http://localhost/*"],
+  "content_scripts": [
+    { "matches": ["https://soundcloud.com/*", "https://m.soundcloud.com/*"], "js": ["soundcloud.js"], "run_at": "document_idle" },
+    { "matches": ["https://*.onrender.com/*", "http://localhost/*"], "js": ["site.js"], "run_at": "document_idle" }
+  ]
+}
