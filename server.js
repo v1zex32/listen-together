@@ -10,8 +10,8 @@ const PUBLIC = path.join(__dirname, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 const DEFAULT_SETTINGS = { control: false, add: true, vote: true, skip: false };   // що можуть звичайні слухачі
-const USER_ID = /^[a-z0-9_]{3,20}$/;
-const ROOM_ID = /^[A-Z0-9]{6}$/;
+const LOGIN = /^[\p{L}\p{N}_.-]{3,20}$/u;   // ім'я користувача: літери будь-якої мови, цифри, _ . -
+const ROOM_ID = /^\d{6}$/;
 const SC_URL = /^https:\/\/(www\.|m\.|on\.)?soundcloud\.com\/\S+$/;
 const now = () => Date.now();
 
@@ -31,22 +31,20 @@ async function api(req, res, p) {
   if (req.method === 'POST' && p === '/api/register') {
     if (tooMany('reg', ip)) return json(res, 429, { error: 'tooMany' });
     const b = await readBody(req);
-    const id = String(b.id || '').trim().toLowerCase(), name = String(b.name || '').trim().slice(0, 30), pw = String(b.password || '');
-    if (!USER_ID.test(id)) return json(res, 400, { error: 'badId' });
-    if (!name) return json(res, 400, { error: 'badName' });
+    const login = String(b.login || '').trim(), pw = String(b.password || '');
+    if (!LOGIN.test(login)) return json(res, 400, { error: 'badLogin' });
     if (pw.length < 6) return json(res, 400, { error: 'badPassword' });
-    const token = await db.createUser(id, name, pw);
-    if (!token) return json(res, 409, { error: 'idTaken' });
+    const r = await db.createUser(login, pw);
+    if (!r) return json(res, 409, { error: 'loginTaken' });
     count('reg', ip);
-    return json(res, 200, { token, user: { id, name } });
+    return json(res, 200, r);
   }
   if (req.method === 'POST' && p === '/api/login') {
     if (tooMany('fail', ip)) return json(res, 429, { error: 'tooMany' });
     const b = await readBody(req);
-    const id = String(b.id || '').trim().toLowerCase();
-    const token = await db.login(id, String(b.password || ''));
-    if (!token) { count('fail', ip); return json(res, 401, { error: 'wrongLogin' }); }
-    return json(res, 200, { token, user: await db.getUser(id) });
+    const r = await db.login(String(b.login || '').trim(), String(b.password || ''));
+    if (!r) { count('fail', ip); return json(res, 401, { error: 'wrongLogin' }); }
+    return json(res, 200, r);
   }
   const me = await db.userByToken(tokenOf(req));
   if (!me) return json(res, 401, { error: 'notLoggedIn' });
@@ -54,16 +52,16 @@ async function api(req, res, p) {
   if (req.method === 'POST' && p === '/api/logout') { await db.logout(tokenOf(req)); return json(res, 200, {}); }
   if (req.method === 'GET' && p === '/api/me') return json(res, 200, { user: me, friends: await db.friendsOf(me.id), rooms: await db.myRooms(me.id) });
   let m;
-  if (req.method === 'GET' && (m = p.match(/^\/api\/users\/([a-z0-9_]+)$/))) {
+  if (req.method === 'GET' && (m = p.match(/^\/api\/users\/(\d+)$/))) {
     const u = await db.getUser(m[1]); return u ? json(res, 200, { user: u }) : json(res, 404, { error: 'noUser' });
   }
   if (req.method === 'POST' && p === '/api/friends') {
-    const b = await readBody(req); const id = String(b.id || '').toLowerCase();
+    const b = await readBody(req); const id = String(b.id || '').replace(/\D/g, '');
     if (id === me.id) return json(res, 400, { error: 'self' });
     if (!(await db.getUser(id))) return json(res, 404, { error: 'noUser' });
     await db.addFriend(me.id, id); return json(res, 200, { friends: await db.friendsOf(me.id) });
   }
-  if (req.method === 'DELETE' && (m = p.match(/^\/api\/friends\/([a-z0-9_]+)$/))) {
+  if (req.method === 'DELETE' && (m = p.match(/^\/api\/friends\/(\d+)$/))) {
     await db.removeFriend(me.id, m[1]); return json(res, 200, { friends: await db.friendsOf(me.id) });
   }
   if (req.method === 'POST' && p === '/api/rooms') {
@@ -71,8 +69,8 @@ async function api(req, res, p) {
     const name = String(b.name || '').trim().slice(0, 40) || `${me.name}`;
     return json(res, 200, { room: await db.createRoom(name, me.id, DEFAULT_SETTINGS) });
   }
-  if (req.method === 'GET' && (m = p.match(/^\/api\/rooms\/([A-Za-z0-9]+)$/))) {
-    const r = await db.getRoom(m[1].toUpperCase()); return r ? json(res, 200, { room: { id: r.id, name: r.name, ownerName: r.owner_name } }) : json(res, 404, { error: 'noRoom' });
+  if (req.method === 'GET' && (m = p.match(/^\/api\/rooms\/(\d+)$/))) {
+    const r = await db.getRoom(m[1]); return r ? json(res, 200, { room: { id: r.id, name: r.name, ownerName: r.owner_name } }) : json(res, 404, { error: 'noRoom' });
   }
   return json(res, 404, { error: 'notFound' });
 }
@@ -174,7 +172,7 @@ wss.on('connection', (ws) => {
       return;
     }
     if (m.type === 'join') {
-      const roomId = String(m.room || '').toUpperCase();
+      const roomId = String(m.room || '').replace(/\D/g, '');
       if (!ROOM_ID.test(roomId)) return send(ws, { type: 'joinError', error: 'noRoom' });
       if (!live.has(roomId)) {
         const info = await db.getRoom(roomId);

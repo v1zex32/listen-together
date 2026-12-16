@@ -34,7 +34,7 @@ let regMode = false;
 function setMode(reg) {
   regMode = reg;
   $('tabLogin').className = reg ? 'ghost' : 'on'; $('tabRegister').className = reg ? 'on' : 'ghost';
-  $('aNameRow').hidden = !reg; $('idHint').hidden = !reg;
+  $('idHint').hidden = !reg;
   $('aPw').autocomplete = reg ? 'new-password' : 'current-password';
   $('authBtn').textContent = t(reg ? 'register' : 'login'); $('authErr').textContent = '';
 }
@@ -42,7 +42,7 @@ $('tabLogin').onclick = () => setMode(false);
 $('tabRegister').onclick = () => setMode(true);
 $('authForm').onsubmit = async (e) => {
   e.preventDefault(); $('authErr').textContent = '';
-  const body = { id: $('aId').value.trim().toLowerCase(), password: $('aPw').value, name: $('aName').value.trim() };
+  const body = { login: $('aLogin').value.trim(), password: $('aPw').value };
   try {
     const r = await apiCall('POST', regMode ? '/api/register' : '/api/login', body);
     token = r.token; localStorage.setItem('lt-token', token); $('aPw').value = '';
@@ -54,6 +54,7 @@ function signOut() {
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   dropPlayer(); currentRoom = null; history.replaceState(null, '', '/'); show('auth'); setMode(false);
 }
+$('copyId').onclick = async () => { try { await navigator.clipboard.writeText(me.id); } catch {} $('copyId').textContent = '✓'; setTimeout(() => { $('copyId').textContent = t('copy'); }, 1500); };
 $('logoutBtn').onclick = async () => { try { await apiCall('POST', '/api/logout'); } catch {} signOut(); };
 
 // ---------- Запуск ----------
@@ -64,13 +65,13 @@ async function boot() {
     me = r.user; friends = r.friends; myRoomsList = r.rooms;
   } catch { return; }
   connect();
-  const m = location.pathname.match(/^\/room\/([A-Za-z0-9]{6})$/);
-  if (m) enterRoom(m[1].toUpperCase(), true); else goHome(true);
+  const m = location.pathname.match(/^\/room\/(\d{6})$/);
+  if (m) enterRoom(m[1], true); else goHome(true);
 }
 window.addEventListener('popstate', () => {
   if (!me) return;
-  const m = location.pathname.match(/^\/room\/([A-Za-z0-9]{6})$/);
-  if (m) enterRoom(m[1].toUpperCase(), true); else goHome(true);
+  const m = location.pathname.match(/^\/room\/(\d{6})$/);
+  if (m) enterRoom(m[1], true); else goHome(true);
 });
 
 // ---------- Головна ----------
@@ -89,13 +90,13 @@ $('createForm').onsubmit = async (e) => {
 };
 $('joinForm').onsubmit = async (e) => {
   e.preventDefault(); $('joinErr').textContent = '';
-  const id = $('joinId').value.trim().toUpperCase();
+  const id = $('joinId').value.replace(/\D/g, '');
   try { await apiCall('GET', '/api/rooms/' + encodeURIComponent(id)); $('joinId').value = ''; enterRoom(id); }
   catch (err) { $('joinErr').textContent = errText(err.error === 'notFound' ? { error: 'noRoom' } : err); }
 };
 $('findForm').onsubmit = async (e) => {
   e.preventDefault(); $('findErr').textContent = ''; viewed = null; renderHome();
-  const id = $('findId').value.trim().toLowerCase();
+  const id = $('findId').value.replace(/\D/g, '');
   try { const r = await apiCall('GET', '/api/users/' + encodeURIComponent(id)); viewed = r.user; sendWatch(); renderHome(); }
   catch (err) { $('findErr').textContent = errText(err.error === 'notFound' ? { error: 'noUser' } : err); }
 };
@@ -112,7 +113,7 @@ function personRow(u, st, actions) {
   const art = st && st.track && st.track.artwork ? Object.assign(document.createElement('img'), { src: st.track.artwork, alt: '' }) : Object.assign(document.createElement('div'), { className: 'ph', textContent: '♪' });
   const info = document.createElement('div'); info.className = 'info';
   const who = document.createElement('div'); who.innerHTML = `<span class="dot${st && st.online ? '' : ' off'}"></span>`;
-  who.append(u.name + ' '); const at = document.createElement('span'); at.className = 'muted small'; at.textContent = '@' + u.id; who.append(at);
+  who.append(u.name + ' '); const at = document.createElement('span'); at.className = 'muted small mono'; at.textContent = 'ID ' + u.id; who.append(at);
   const what = document.createElement('div'); what.className = 'small muted';
   if (st && st.track) { const a = Object.assign(document.createElement('a'), { href: st.track.url, target: '_blank', rel: 'noopener', textContent: st.track.title }); what.append(st.track.playing ? '▶ ' : '❚❚ ', a); }
   else what.textContent = statusLine(st);

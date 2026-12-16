@@ -66,3 +66,6 @@ button:disabled{opacity:.35;cursor:not-allowed}button:disabled:hover{background:
 .dot.off{background:transparent;border:1px solid var(--dim)}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em}
 .roomhead{margin:12px 0 0;font-size:1.1rem;text-transform:none;letter-spacing:0}
+button.mini{padding:4px 8px;font-size:.65rem;margin-left:6px;vertical-align:middle}
+form input{min-width:0;flex:1}
+.layout>*{min-width:0}

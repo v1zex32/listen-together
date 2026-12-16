@@ -17,7 +17,9 @@ const I18N = {
     pressPlay: 'Якщо музика не пішла, натисни ▶ у плеєрі. Ми підхопимо потрібне місце.',
     joined: '{name} приєднується', left: '{name} виходить',
     a_added: '{name} додав(-ла) «{title}»', a_play: '{name}: грає', a_pause: '{name}: пауза', a_seek: '{name} перемотав(-ла)',
-    a_voted: '{name} голосує за пропуск', a_unvoted: '{name} скасовує голос', a_skipped: 'Більшість проголосувала, трек пропущено', a_ended: 'Наступний трек' },
+    a_voted: '{name} голосує за пропуск', a_unvoted: '{name} скасовує голос', a_skipped: 'Більшість проголосувала, трек пропущено', a_ended: 'Наступний трек',
+    // нові написи (перекривають старі з тією ж назвою)
+    loginName: "Ім'я користувача", loginPh: "наприклад: Надія", loginHint: "Від 3 до 20 символів: літери, цифри, _ . - (без пробілів). Твій цифровий ID для друзів створиться сам.", myId: "ID", copy: "Копіювати", findPh: "ID людини (8 цифр)", roomIdPh: "ID кімнати (6 цифр)", err_badLogin: "Ім'я: від 3 до 20 символів, літери, цифри, _ . - без пробілів", err_loginTaken: "Таке ім'я вже зайняте, вибери інше", err_wrongLogin: "Неправильне ім'я або пароль" },
   en: { name: 'English',
     login: "Log in", register: "Sign up", userId: "Your ID", userIdPh: "e.g. alex", idHint: "Friends see your ID and find you by it. 3–20 characters: latin letters, digits, _", password: "Password (6+ characters)", logout: "Log out", createRoom: "Create a room", roomNamePh: "Room name", create: "Create", joinRoom: "Join a room by ID", roomIdPh: "Room ID, e.g. K7P2QX", myRooms: "My rooms", findPerson: "Find a person by ID", look: "Find", friendsTitle: "My friends", noFriends: "No friends yet. Find someone by ID and add them.", addFriend: "Add", removeFriend: "Remove", joinTo: "Join room", offline: "offline", onlineNoRoom: "online, not in a room", inRoomNamed: "in room “{room}”", back: "← Home", inThisRoom: "In this room", err_badId: "ID: 3–20 characters, latin letters, digits or _", err_badName: "Please enter your name", err_badPassword: "Password must be at least 6 characters", err_idTaken: "This ID is taken, pick another one", err_wrongLogin: "Wrong ID or password", err_tooMany: "Too many attempts, wait a few minutes", err_noRoom: "No room with this ID", err_noUser: "No person with this ID", err_self: "That’s your own ID", err_server: "Something went wrong, try again",
     owner: 'host', ownerIs: 'Room host: {name}', youOwner: 'You are the host of this room',
@@ -35,7 +37,9 @@ const I18N = {
     pressPlay: 'If the music didn’t start, press ▶ in the player. We’ll jump to the right spot.',
     joined: '{name} joined', left: '{name} left',
     a_added: '{name} added “{title}”', a_play: '{name}: play', a_pause: '{name}: pause', a_seek: '{name} jumped',
-    a_voted: '{name} voted to skip', a_unvoted: '{name} took back their vote', a_skipped: 'Majority voted, track skipped', a_ended: 'Next track' },
+    a_voted: '{name} voted to skip', a_unvoted: '{name} took back their vote', a_skipped: 'Majority voted, track skipped', a_ended: 'Next track',
+    // нові написи (перекривають старі з тією ж назвою)
+    loginName: "Username", loginPh: "e.g. Alex", loginHint: "3–20 characters: letters, digits, _ . - (no spaces). Your numeric ID for friends is created automatically.", myId: "ID", copy: "Copy", findPh: "Person ID (8 digits)", roomIdPh: "Room ID (6 digits)", err_badLogin: "Username: 3–20 characters, letters, digits, _ . - with no spaces", err_loginTaken: "This username is taken, pick another one", err_wrongLogin: "Wrong username or password" },
   es: { name: 'Español',
     login: "Entrar", register: "Registrarse", userId: "Tu ID", userIdPh: "p. ej.: lucia", idHint: "Tus amigos ven tu ID y te buscan con él. De 3 a 20 caracteres: letras latinas, números, _", password: "Contraseña (mín. 6 caracteres)", logout: "Salir", createRoom: "Crear una sala", roomNamePh: "Nombre de la sala", create: "Crear", joinRoom: "Entrar en una sala por ID", roomIdPh: "ID de la sala, p. ej. K7P2QX", myRooms: "Mis salas", findPerson: "Buscar a alguien por ID", look: "Buscar", friendsTitle: "Mis amigos", noFriends: "Aún no tienes amigos. Busca a alguien por ID y añádelo.", addFriend: "Añadir", removeFriend: "Quitar", joinTo: "Ir a la sala", offline: "desconectado", onlineNoRoom: "conectado, fuera de salas", inRoomNamed: "en la sala «{room}»", back: "← Inicio", inThisRoom: "En esta sala", err_badId: "ID: de 3 a 20 caracteres, letras latinas, números o _", err_badName: "Escribe tu nombre", err_badPassword: "La contraseña debe tener al menos 6 caracteres", err_idTaken: "Este ID ya está ocupado, elige otro", err_wrongLogin: "ID o contraseña incorrectos", err_tooMany: "Demasiados intentos, espera unos minutos", err_noRoom: "No hay ninguna sala con este ID", err_noUser: "No hay nadie con este ID", err_self: "Ese es tu propio ID", err_server: "Algo salió mal, inténtalo de nuevo",
     owner: 'anfitrión', ownerIs: 'Anfitrión de la sala: {name}', youOwner: 'Eres el anfitrión de esta sala',
@@ -53,7 +57,9 @@ const I18N = {
     pressPlay: 'Si la música no empezó, pulsa ▶ en el reproductor. Iremos al momento correcto.',
     joined: '{name} se ha unido', left: '{name} se ha ido',
     a_added: '{name} añadió «{title}»', a_play: '{name}: reproducir', a_pause: '{name}: pausa', a_seek: '{name} adelantó/retrocedió',
-    a_voted: '{name} votó para saltar', a_unvoted: '{name} retiró su voto', a_skipped: 'La mayoría votó, canción saltada', a_ended: 'Siguiente canción' },
+    a_voted: '{name} votó para saltar', a_unvoted: '{name} retiró su voto', a_skipped: 'La mayoría votó, canción saltada', a_ended: 'Siguiente canción',
+    // нові написи (перекривають старі з тією ж назвою)
+    loginName: "Nombre de usuario", loginPh: "p. ej.: Lucía", loginHint: "De 3 a 20 caracteres: letras, números, _ . - (sin espacios). Tu ID numérico para amigos se crea solo.", myId: "ID", copy: "Copiar", findPh: "ID de la persona (8 cifras)", roomIdPh: "ID de la sala (6 cifras)", err_badLogin: "Nombre: de 3 a 20 caracteres, letras, números, _ . - sin espacios", err_loginTaken: "Este nombre ya está ocupado, elige otro", err_wrongLogin: "Nombre o contraseña incorrectos" },
   zh: { name: '中文',
     login: "登录", register: "注册", userId: "你的 ID", userIdPh: "例如：xiaoming", idHint: "朋友能看到你的 ID，并用它找到你。3–20 个字符：拉丁字母、数字或 _", password: "密码（至少 6 位）", logout: "退出", createRoom: "创建房间", roomNamePh: "房间名称", create: "创建", joinRoom: "通过 ID 进入房间", roomIdPh: "房间 ID，例如 K7P2QX", myRooms: "我的房间", findPerson: "通过 ID 找人", look: "查找", friendsTitle: "我的朋友", noFriends: "还没有朋友。通过 ID 找到朋友并添加。", addFriend: "添加", removeFriend: "移除", joinTo: "进入房间", offline: "离线", onlineNoRoom: "在线，不在房间里", inRoomNamed: "在房间「{room}」", back: "← 首页", inThisRoom: "房间里的人", err_badId: "ID：3–20 个字符，拉丁字母、数字或 _", err_badName: "请输入你的名字", err_badPassword: "密码至少 6 位", err_idTaken: "这个 ID 已被占用，请换一个", err_wrongLogin: "ID 或密码错误", err_tooMany: "尝试次数过多，请等几分钟", err_noRoom: "没有这个 ID 的房间", err_noUser: "没有这个 ID 的用户", err_self: "这是你自己的 ID", err_server: "出了点问题，请重试",
     owner: '房主', ownerIs: '房主：{name}', youOwner: '你是这个房间的房主',
@@ -71,7 +77,9 @@ const I18N = {
     pressPlay: '如果音乐没有开始，请点击播放器里的 ▶，我们会跳到正确的位置。',
     joined: '{name} 加入了', left: '{name} 离开了',
     a_added: '{name} 添加了《{title}》', a_play: '{name}：播放', a_pause: '{name}：暂停', a_seek: '{name} 调整了进度',
-    a_voted: '{name} 投票跳过', a_unvoted: '{name} 撤回了投票', a_skipped: '多数人投票，已跳过', a_ended: '下一首' },
+    a_voted: '{name} 投票跳过', a_unvoted: '{name} 撤回了投票', a_skipped: '多数人投票，已跳过', a_ended: '下一首',
+    // нові написи (перекривають старі з тією ж назвою)
+    loginName: "用户名", loginPh: "例如：小明", loginHint: "3–20 个字符：字母、数字、_ . -（不能有空格）。用于加好友的数字 ID 会自动生成。", myId: "ID", copy: "复制", findPh: "用户 ID（8 位数字）", roomIdPh: "房间 ID（6 位数字）", err_badLogin: "用户名：3–20 个字符，字母、数字、_ . -，不能有空格", err_loginTaken: "这个用户名已被占用，请换一个", err_wrongLogin: "用户名或密码错误" },
 };
 let LANG = localStorage.getItem('lt-lang') ||
   (Object.keys(I18N).find(l => (navigator.language || '').toLowerCase().startsWith(l)) || 'uk');

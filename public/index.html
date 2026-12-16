@@ -22,9 +22,8 @@
   <p class="muted" data-i18n="tagline"></p>
   <div class="tabs"><button id="tabLogin" class="on" data-i18n="login"></button><button id="tabRegister" class="ghost" data-i18n="register"></button></div>
   <form id="authForm" class="stack">
-    <label><span data-i18n="userId"></span><input id="aId" autocomplete="username" maxlength="20" data-i18n-ph="userIdPh" autocapitalize="none"></label>
-    <p id="idHint" class="muted small" data-i18n="idHint" hidden></p>
-    <label id="aNameRow" hidden><span data-i18n="yourName"></span><input id="aName" maxlength="30" data-i18n-ph="namePh"></label>
+    <label><span data-i18n="loginName"></span><input id="aLogin" autocomplete="username" maxlength="20" data-i18n-ph="loginPh" autocapitalize="none"></label>
+    <p id="idHint" class="muted small" data-i18n="loginHint" hidden></p>
     <label><span data-i18n="password"></span><input id="aPw" type="password" autocomplete="current-password"></label>
     <button id="authBtn" data-i18n="login"></button>
     <p id="authErr" class="err small"></p>
@@ -34,7 +33,7 @@
 <!-- Головна -->
 <section id="home" hidden>
   <header>
-    <div><b id="meName"></b> <span class="muted">@<span id="meId"></span></span></div>
+    <div><b id="meName"></b> <span class="muted">· <span data-i18n="myId"></span> <span id="meId" class="mono"></span></span> <button id="copyId" class="ghost mini" data-i18n="copy"></button></div>
     <button id="logoutBtn" class="ghost" data-i18n="logout"></button>
   </header>
   <div class="layout">
@@ -45,7 +44,7 @@
       </section>
       <section class="card">
         <h3 data-i18n="joinRoom"></h3>
-        <form id="joinForm"><input id="joinId" maxlength="6" data-i18n-ph="roomIdPh" autocapitalize="characters"><button data-i18n="enter"></button></form>
+        <form id="joinForm"><input id="joinId" maxlength="6" inputmode="numeric" data-i18n-ph="roomIdPh"><button data-i18n="enter"></button></form>
         <p id="joinErr" class="err small"></p>
       </section>
       <section class="card" id="myRoomsCard" hidden>
@@ -56,7 +55,7 @@
     <aside>
       <section class="card">
         <h3 data-i18n="findPerson"></h3>
-        <form id="findForm"><input id="findId" maxlength="20" data-i18n-ph="userIdPh" autocapitalize="none"><button data-i18n="look"></button></form>
+        <form id="findForm"><input id="findId" maxlength="8" inputmode="numeric" data-i18n-ph="findPh"><button data-i18n="look"></button></form>
         <p id="findErr" class="err small"></p>
         <ul id="found" class="rows people"></ul>
       </section>

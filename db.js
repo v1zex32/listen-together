@@ -19,9 +19,13 @@ async function connectPool() {
 
 async function init() {
   await connectPool();
+  // Перша версія зберігала логін як ID. Якщо база ще стара — створюємо таблиці заново (там були лише тестові акаунти).
+  const old = await q(`SELECT 1 FROM information_schema.tables WHERE table_name = 'users'
+    AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'login_key')`);
+  if (old.rows.length) await q('DROP TABLE IF EXISTS friends, rooms, sessions, users CASCADE');
   await q(`
     CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now());
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, login_key TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now());
     CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMPTZ DEFAULT now());
     CREATE TABLE IF NOT EXISTS rooms (
@@ -44,15 +48,28 @@ function checkPassword(pw, stored) {
 }
 const newToken = () => crypto.randomBytes(32).toString('hex');
 
-async function createUser(id, name, password) {
-  try { await q('INSERT INTO users (id, name, pass_hash) VALUES ($1, $2, $3)', [id, name, hashPassword(password)]); }
-  catch (e) { if (e.code === '23505') return null; throw e; }   // такий ID вже зайнятий
-  return createSession(id);
+// Випадковий цифровий ID: для людей 8 цифр, для кімнат 6. Перша цифра не нуль.
+const digits = (n) => String(crypto.randomInt(1, 10)) + Array.from({ length: n - 1 }, () => crypto.randomInt(0, 10)).join('');
+const loginKey = (login) => login.normalize('NFC').toLowerCase();
+
+// Реєстрація: ім'я користувача має бути унікальним (без різниці великих і малих літер), ID видаємо самі
+async function createUser(login, password) {
+  for (let i = 0; i < 10; i++) {
+    const id = digits(8);
+    try { await q('INSERT INTO users (id, name, login_key, pass_hash) VALUES ($1, $2, $3, $4)', [id, login, loginKey(login), hashPassword(password)]); }
+    catch (e) {
+      if (e.code !== '23505') throw e;
+      if (/login_key/.test(e.constraint || e.detail || '')) return null;   // таке ім'я вже зайняте
+      continue;                                                         // збігся ID — пробуємо інший
+    }
+    return { token: await createSession(id), user: { id, name: login } };
+  }
+  throw new Error('Не вдалося створити ID');
 }
-async function login(id, password) {
-  const { rows } = await q('SELECT pass_hash FROM users WHERE id = $1', [id]);
+async function login(login, password) {
+  const { rows } = await q('SELECT id, name, pass_hash FROM users WHERE login_key = $1', [loginKey(login)]);
   if (!rows[0] || !checkPassword(password, rows[0].pass_hash)) return null;
-  return createSession(id);
+  return { token: await createSession(rows[0].id), user: { id: rows[0].id, name: rows[0].name } };
 }
 async function createSession(userId) {
   const token = newToken();
@@ -67,10 +84,9 @@ async function userByToken(token) {
 }
 async function getUser(id) { const { rows } = await q('SELECT id, name FROM users WHERE id = $1', [id]); return rows[0] || null; }
 
-const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // без 0/O та 1/I, щоб не плутати
 async function createRoom(name, ownerId, settings) {
   for (let i = 0; i < 10; i++) {
-    const id = Array.from(crypto.randomBytes(6), b => ROOM_CHARS[b % ROOM_CHARS.length]).join('');
+    const id = digits(6);
     try { await q('INSERT INTO rooms (id, name, owner_id, settings) VALUES ($1, $2, $3, $4)', [id, name, ownerId, settings]); return { id, name, owner_id: ownerId, settings }; }
     catch (e) { if (e.code !== '23505') throw e; }
   }
