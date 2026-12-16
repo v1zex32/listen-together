@@ -3,55 +3,90 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ff5500">
-<title>Слухаємо разом</title>
+<meta name="theme-color" content="#000000">
+<title>Listen Together</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<!-- Екран входу -->
+<div class="topbar">
+  <span class="logo">LISTEN TOGETHER</span>
+  <select id="lang" aria-label="Language"></select>
+</div>
+
 <section id="join" class="card">
-  <h1>🎧 Слухаємо разом</h1>
-  <p class="muted">Музика з SoundCloud, синхронно з друзями.</p>
-  <label>Твоє ім'я <input id="name" maxlength="30" placeholder="Надія"></label>
-  <label>Кімната <input id="room" maxlength="30" placeholder="наприклад: party"></label>
-  <button id="joinBtn">Увійти</button>
+  <h1>Listen<br>Together</h1>
+  <p class="muted" data-i18n="tagline"></p>
+  <label><span data-i18n="yourName"></span><input id="name" maxlength="30" data-i18n-ph="namePh"></label>
+  <label><span data-i18n="room"></span><input id="room" maxlength="30" data-i18n-ph="roomPh"></label>
+  <button id="joinBtn" data-i18n="enter"></button>
 </section>
 
-<!-- Головний екран -->
 <main id="app" hidden>
   <header>
-    <div><b>🎧 Кімната <span id="roomName"></span></b></div>
-    <button id="shareBtn" class="ghost">Запросити друга</button>
+    <h2 class="roomhead"><span data-i18n="roomTitle"></span> <span id="roomName"></span></h2>
+    <button id="shareBtn" class="ghost" data-i18n="invite"></button>
   </header>
+  <p id="ownerLine" class="muted small"></p>
 
   <div class="layout">
-    <section class="card player">
-      <form id="loadForm">
-        <input id="url" placeholder="Встав посилання на трек або плейлист SoundCloud">
-        <button>Увімкнути всім</button>
-      </form>
-      <div id="tapToSync" class="banner" hidden>Натисни тут, щоб увімкнути звук і підхопити музику кімнати ▶</div>
-      <div id="playerBox"><p class="muted empty">Тут поки тихо. Встав посилання вище 👆</p></div>
-      <p id="status" class="muted small"></p>
-    </section>
-
-    <aside class="side">
+    <div>
       <section class="card">
-        <h2>Що слухають друзі</h2>
+        <form id="addForm"><input id="url" data-i18n-ph="urlPh"><button data-i18n="add"></button></form>
+        <div id="tapToSync" class="banner" hidden data-i18n="tapToSync"></div>
+        <div id="nowTitle" class="nowtitle"></div>
+        <div id="playerBox"><p class="muted empty" data-i18n="silence"></p></div>
+
+        <div id="controls" hidden>
+          <div class="progress">
+            <span id="tCur">0:00</span>
+            <input id="seek" type="range" min="0" max="1000" value="0">
+            <span id="tDur">0:00</span>
+          </div>
+          <div class="buttons">
+            <button id="back" class="ghost" data-i18n="back15"></button>
+            <button id="playPause" data-i18n="play"></button>
+            <button id="fwd" class="ghost" data-i18n="fwd15"></button>
+          </div>
+          <div class="skiprow">
+            <button id="skipNow" class="ghost" data-i18n="skipNow"></button>
+            <button id="skipBtn" class="ghost" data-i18n="skip"></button>
+            <span id="votes" class="muted small"></span>
+          </div>
+        </div>
+        <p id="status" class="muted small"></p>
+      </section>
+
+      <section class="card">
+        <h3 data-i18n="upNext"></h3>
+        <ol id="queue"></ol>
+      </section>
+    </div>
+
+    <aside>
+      <section id="settingsCard" class="card" hidden>
+        <h3 data-i18n="settings"></h3>
+        <label class="check"><input type="checkbox" data-perm="control"><span data-i18n="s_control"></span></label>
+        <label class="check"><input type="checkbox" data-perm="add"><span data-i18n="s_add"></span></label>
+        <label class="check"><input type="checkbox" data-perm="vote"><span data-i18n="s_vote"></span></label>
+        <label class="check"><input type="checkbox" data-perm="skip"><span data-i18n="s_skip"></span></label>
+      </section>
+      <section class="card">
+        <h3 data-i18n="friends"></h3>
         <ul id="friends"></ul>
       </section>
       <section class="card chat">
-        <h2>Чат кімнати</h2>
+        <h3 data-i18n="chat"></h3>
         <ul id="messages"></ul>
-        <form id="chatForm"><input id="chatText" placeholder="Напиши щось…" autocomplete="off"><button>➤</button></form>
+        <form id="chatForm"><input id="chatText" data-i18n-ph="chatPh" autocomplete="off"><button aria-label="send">→</button></form>
       </section>
     </aside>
   </div>
 </main>
 <script src="https://w.soundcloud.com/player/api.js"></script>
+<script src="/i18n.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
