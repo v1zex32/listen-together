@@ -76,3 +76,5 @@ form input{min-width:0;flex:1}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--dim);padding:0 4px}
 .installbar{display:flex;align-items:center;gap:10px;border:1px solid var(--fg);padding:10px 12px;margin-top:10px;font-size:.9rem}
 .installbar span{flex:1}.installbar button{padding:8px 12px}
+.topsel{display:flex;gap:6px;flex-wrap:nowrap;justify-content:flex-end;min-width:0}
+@media(max-width:480px){.topsel select{padding:5px 4px;font-size:.8rem;max-width:42vw}.topbar .logo{font-size:.75rem}}

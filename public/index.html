@@ -21,7 +21,7 @@
   var p = new URLSearchParams(location.search).get('theme');
   if (p) { if (p === 'bw') localStorage.removeItem('lt-theme'); else localStorage.setItem('lt-theme', p); }
   var th = localStorage.getItem('lt-theme');
-  if (th) document.documentElement.dataset.theme = th;
+  if (['neon', 'soft', 'vinyl'].indexOf(th) >= 0) document.documentElement.dataset.theme = th;
 })();
 </script>
 </head>
@@ -33,7 +33,8 @@
 </div>
 <div class="topbar">
   <span class="logo">LISTEN TOGETHER</span>
-  <select id="lang" aria-label="Language"></select>
+  <span class="topsel"><select id="theme" aria-label="Theme"></select>
+  <select id="lang" aria-label="Language"></select></span>
 </div>
 
 <!-- Вхід / реєстрація -->

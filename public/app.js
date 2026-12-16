@@ -31,8 +31,23 @@ if (isIos() && !isStandalone()) setTimeout(() => showInstall('ios'), 1500);
 // ---------- Мова ----------
 for (const [code, d] of Object.entries(I18N)) $('lang').append(new Option(d.name, code, false, code === LANG));
 $('lang').onchange = () => { LANG = $('lang').value; localStorage.setItem('lt-lang', LANG); applyI18n(); redrawAll(); };
+// ---------- Тема ----------
+const THEMES = ['bw', 'neon', 'soft', 'vinyl'];
+function fillThemes() {
+  const cur = document.documentElement.dataset.theme || 'bw';
+  $('theme').innerHTML = '';
+  for (const th of THEMES) $('theme').append(new Option(t('theme' + th[0].toUpperCase() + th.slice(1)), th, false, th === cur));
+  $('theme').title = t('themeLabel');
+}
+$('theme').onchange = () => {
+  const th = $('theme').value;
+  if (th === 'bw') { delete document.documentElement.dataset.theme; localStorage.removeItem('lt-theme'); }
+  else { document.documentElement.dataset.theme = th; localStorage.setItem('lt-theme', th); }
+};
+fillThemes();
 applyI18n();
 function redrawAll() {
+  fillThemes();
   renderHome(); renderRoom(); renderMembers();
   $('messages').innerHTML = ''; chatLog.forEach(m => addMsg(m, true));
   if (lastStatus) status(...lastStatus);
