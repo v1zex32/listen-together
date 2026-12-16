@@ -163,6 +163,7 @@
       <section class="card">
         <form id="addForm"><input id="url" data-i18n-ph="urlPh"><button data-i18n="add"></button></form>
         <div id="tapToSync" class="banner" hidden data-i18n="tapToSync"></div>
+        <p id="linkedNote" class="linkednote" hidden></p>
         <div id="nowTitle" class="nowtitle"></div>
         <div id="playerBox"><p class="muted empty" data-i18n="silence"></p></div>
 
@@ -205,6 +206,12 @@
         <label class="check"><input type="checkbox" data-perm="add"><span data-i18n="s_add"></span></label>
         <label class="check"><input type="checkbox" data-perm="vote"><span data-i18n="s_vote"></span></label>
         <label class="check"><input type="checkbox" data-perm="skip"><span data-i18n="s_skip"></span></label>
+        <div class="linkbox">
+          <h3 data-i18n="linkTitle"></h3>
+          <p class="muted small" data-i18n="linkHelp"></p>
+          <button id="linkBtn"></button>
+          <p id="linkInfo" class="small"></p>
+        </div>
       </section>
       <section class="card">
         <h3 data-i18n="inThisRoom"></h3>

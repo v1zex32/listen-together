@@ -93,9 +93,12 @@ async function api(req, res, p) {
     const ok = t && typeof t.title === 'string' && t.title.trim();
     const url = ok && SC_URL.test(String(t.url || '')) ? String(t.url).slice(0, 500) : '';
     const art = ok && /^https:\/\//.test(String(t.artwork || '')) ? String(t.artwork).slice(0, 500) : '';
-    if (ok) external.set(me.id, { title: t.title.trim().slice(0, 200), url, artwork: art, playing: !!t.playing, at: now() });
+    if (ok) external.set(me.id, { title: t.title.trim().slice(0, 200), url, artwork: art, playing: !!t.playing, at: now(),
+      position: Number.isFinite(+t.position) && t.position !== null && t.position !== '' ? Math.max(0, +t.position) : null });
     else external.delete(me.id);
     announce(me.id);
+    if (ok) followOwner(me.id, { title: t.title.trim().slice(0, 200), url, playing: !!t.playing,
+      position: Number.isFinite(+t.position) && t.position !== null && t.position !== '' ? Math.max(0, +t.position) : null }, 'pc');
     return json(res, 200, {});
   }
   if (req.method === 'PUT' && p === '/api/listenbrainz') {   // ім'я на ListenBrainz, звідки брати трек із телефону
@@ -196,12 +199,16 @@ async function pollPhones(rows) {
     if (tr === undefined) continue;   // сервіс не відповів — нічого не змінюємо
     const before = phoneNow.has(id) ? phoneNow.get(id).title : null;
     if (tr && tr !== 'missing') phoneNow.set(id, { ...tr, playing: true, at: now() }); else phoneNow.delete(id);
-    if ((phoneNow.has(id) ? phoneNow.get(id).title : null) !== before) announce(id);
+    if ((phoneNow.has(id) ? phoneNow.get(id).title : null) !== before) {
+      announce(id);
+      if (phoneNow.has(id)) followOwner(id, { ...phoneNow.get(id), position: null, playing: true }, 'phone', true);
+    }
   }
 }
 // Раз на 30 секунд перевіряємо тих, за ким зараз хтось стежить (друзі онлайн), щоб не смикати сервіс даремно
 setInterval(async () => {
   const watched = new Set(); for (const c of conns.values()) for (const id of c.watch) watched.add(id);
+  for (const s of live.values()) if (s.info.linked && inRoom(s.info.id).length) watched.add(String(s.info.owner_id));
   if (watched.size) pollPhones(await db.listenbrainzOf([...watched]).catch(() => []));
 }, 30000);
 
@@ -215,7 +222,7 @@ function publicState(roomId) {
   const s = live.get(roomId);
   return { room: { id: s.info.id, name: s.info.name, ownerId: s.info.owner_id, ownerName: s.info.owner_name },
     current: s.current, queue: s.queue, playing: s.playing, position: s.position, updatedAt: s.updatedAt,
-    votes: [...s.votes], needed: needed(roomId), settings: s.info.settings,
+    votes: [...s.votes], needed: needed(roomId), settings: s.info.settings, linked: !!s.info.linked, ownerSource: linkedSource(s),
     members: uniqueMembers(roomId).map(u => ({ ...u, track: statusOf(u.id).track })) };
 }
 const pushState = (roomId, extra = {}) => { if (!live.has(roomId)) return; const st = publicState(roomId); for (const [ws] of inRoom(roomId)) send(ws, { type: 'state', state: st, serverTime: now(), ...extra }); };
@@ -253,6 +260,37 @@ async function titleFor(url) {   // назва треку через відкр�
   } catch {}
   return decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).join(' / '));
 }
+// ---------- Кімната, привʼязана до SoundCloud творця ----------
+// Творець вмикає трек на soundcloud.com (розширення на ПК) або на телефоні (ListenBrainz) — і цей трек грає всім у кімнаті.
+const normUrl = (u) => String(u || '').toLowerCase().replace(/[?#].*$/, '').replace(/\/+$/, '');
+function linkedSource(s) {
+  if (!s.info.linked) return null;
+  const ext = external.get(s.info.owner_id), ph = phoneNow.get(s.info.owner_id);
+  if (ext && now() - ext.at < EXTERNAL_TTL) return 'pc';
+  if (ph) return 'phone';
+  return null;
+}
+function followOwner(userId, tr, source, newOnly) {
+  for (const [roomId, s] of live) {
+    if (!s.info.linked || String(s.info.owner_id) !== String(userId) || !inRoom(roomId).length) continue;
+    if (source === 'phone' && linkedSource(s) === 'pc') continue;            // розширення на ПК точніше — воно головне
+    if (!SC_URL.test(tr.url || '')) { pushState(roomId); continue; }         // без посилання на SoundCloud увімкнути не можемо
+    const hasPos = tr.position !== null && tr.position !== undefined;
+    if (!s.current || normUrl(s.current.url) !== normUrl(tr.url)) {
+      s.current = { id: nextItem++, url: tr.url, title: tr.title, by: s.info.owner_name, fromOwner: source };
+      s.playing = !!tr.playing; s.position = hasPos ? tr.position : 0; s.updatedAt = now(); s.votes.clear();
+      pushState(roomId, { action: 'ownerTrack', byName: s.info.owner_name, title: tr.title });
+      continue;
+    }
+    if (newOnly) continue;
+    const expected = s.playing ? s.position + (now() - s.updatedAt) : s.position;
+    const playChanged = !!tr.playing !== s.playing, jumped = hasPos && Math.abs(tr.position - expected) > 4000;
+    if (!playChanged && !jumped) continue;
+    s.playing = !!tr.playing; if (hasPos) s.position = tr.position; else s.position = expected; s.updatedAt = now();
+    pushState(roomId, { action: playChanged ? (s.playing ? 'play' : 'pause') : 'seek', byName: s.info.owner_name });
+  }
+}
+
 function advance(roomId, reason, byName) {
   const s = live.get(roomId);
   s.current = s.queue.shift() || null;
@@ -299,7 +337,8 @@ wss.on('connection', (ws) => {
       if (!live.has(roomId)) {
         const info = await db.getRoom(roomId);
         if (!info) return send(ws, { type: 'joinError', error: 'noRoom' });
-        info.settings = { ...DEFAULT_SETTINGS, ...info.settings };
+        info.linked = !!(info.settings && info.settings.linked);
+        info.settings = { ...DEFAULT_SETTINGS, ...info.settings }; delete info.settings.linked;
         if (!live.has(roomId)) live.set(roomId, { info, current: null, queue: [], playing: false, position: 0, updatedAt: now(), votes: new Set() });
       }
       leaveRoom(ws, c);
@@ -325,9 +364,21 @@ wss.on('connection', (ws) => {
     if (m.type === 'settings' && isOwner) {
       for (const k of Object.keys(DEFAULT_SETTINGS)) if (k in (m.settings || {})) s.info.settings[k] = !!m.settings[k];
       if (!s.info.settings.vote) s.votes.clear();
-      await db.saveRoomSettings(s.info.id, s.info.settings);
+      await db.saveRoomSettings(s.info.id, { ...s.info.settings, linked: !!s.info.linked });
       return pushState(c.room, { byName: c.user.name, action: 'settings' });
     }
+    if (m.type === 'link' && isOwner) {
+      s.info.linked = !!m.on;
+      await db.saveRoomSettings(s.info.id, { ...s.info.settings, linked: s.info.linked });
+      if (s.info.linked) {
+        const ext = external.get(s.info.owner_id);
+        if (ext && now() - ext.at < EXTERNAL_TTL) followOwner(s.info.owner_id, { ...ext, position: ext.position ?? null }, 'pc');
+        else if (phoneNow.has(s.info.owner_id)) followOwner(s.info.owner_id, { ...phoneNow.get(s.info.owner_id), position: null, playing: true }, 'phone');
+        else pollPhones(await db.listenbrainzOf([String(s.info.owner_id)]).catch(() => []));
+      }
+      return pushState(c.room, { byName: c.user.name, action: s.info.linked ? 'linked' : 'unlinked' });
+    }
+    if (s.info.linked && ['skip', 'control', 'voteSkip', 'ended'].includes(m.type)) return send(ws, { type: 'state', state: publicState(c.room), serverTime: now() });
     if (m.type === 'skip' && s.current && can(c, 'skip')) return advance(c.room, 'skippedBy', c.user.name);
     if (m.type === 'add' && can(c, 'add')) {
       const url = String(m.url || '').trim().slice(0, 500);

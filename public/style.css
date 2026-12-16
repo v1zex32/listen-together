@@ -81,3 +81,4 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--di
 .installhome{margin:10px 0}.installhome button{width:100%}
 .volrow{display:flex;align-items:center;gap:10px;margin:8px 0}.volrow input[type=range]{max-width:260px}.volrow .mini{padding:4px 8px;font-size:1rem;min-width:40px}.volrow #volVal{min-width:3.2em}
 .volrow #volMute{background:transparent;border:1px solid var(--line);color:var(--fg);filter:grayscale(1)}
+.linkbox{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}.linkbox button{width:100%;margin:6px 0}.linkednote{border:1px solid var(--fg);padding:8px 10px;font-size:.85rem;margin:8px 0}

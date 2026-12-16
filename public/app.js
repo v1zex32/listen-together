@@ -293,6 +293,10 @@ function connect() {
 const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 function status(key, vars) { lastStatus = [key, vars]; $('status').textContent = t(key, vars); }
 const can = (perm) => isOwner || !!(roomState && roomState.settings && roomState.settings[perm]);
+// Кімната привʼязана до SoundCloud творця: керує лише те, що творець вмикає у себе
+const linked = () => !!(roomState && roomState.linked);
+const ownerHearsOwn = () => linked() && isOwner;   // творець слухає у своєму SoundCloud, тут плеєр мовчить
+const canCtl = () => can('control') && !linked();
 const quiet = (ms = 1500) => { suppressUntil = Date.now() + ms; };
 const muted = () => Date.now() < suppressUntil;
 
@@ -322,6 +326,7 @@ function syncPlayer() {
   showPlayer(true);
   const apply = () => {
     quiet();
+    if (ownerHearsOwn()) { widget.pause(); widget.seekTo(expectedPosition()); return; }   // щоб не грало двічі
     if (roomState.playing) {
       widget.seekTo(expectedPosition()); widget.play();
       setTimeout(() => widget.isPaused((p) => { if (p && roomState.playing) $('tapToSync').hidden = false; }), 2000);
@@ -358,6 +363,7 @@ function applyVolume() {
   if (widget && widget.setVolume) widget.setVolume(volume);
 }
 function setVolume(v) { volume = Math.round(Math.min(100, Math.max(0, v))); localStorage.setItem('lt-volume', volume); applyVolume(); }
+$('linkBtn').onclick = () => send({ type: 'link', on: !linked() });
 $('volume').addEventListener('input', () => setVolume(+$('volume').value));
 $('volMute').onclick = () => {
   if (volume > 0) { volBeforeMute = volume; localStorage.setItem('lt-volume-prev', volume); setVolume(0); }
@@ -375,19 +381,20 @@ function bindWidget() {
     reportNowPlaying(true);
     widget.getDuration((d) => { duration = d; $('tDur').textContent = fmt(d); });
     if (muted()) return;
+    if (ownerHearsOwn()) { quiet(); widget.pause(); status('linkedNoteOwner'); return; }
     if (roomState.playing) { quiet(); widget.seekTo(expectedPosition()); return; }  // просто підхоплюємо кімнату
-    if (can('control')) widget.getPosition((p) => { send({ type: 'control', action: 'play', position: p }); localUpdate(true, p); });
+    if (canCtl()) widget.getPosition((p) => { send({ type: 'control', action: 'play', position: p }); localUpdate(true, p); });
     else { quiet(); widget.pause(); status('noRights'); }                           // слухач не може вмикати за всіх
   });
   on(E.PAUSE, () => {
     $('playPause').textContent = t('play'); $('playPause').dataset.i18n = 'play';
     reportNowPlaying(false);
-    if (muted() || !can('control')) return;   // слухач без прав може поставити паузу лише собі
+    if (muted() || !canCtl()) return;   // слухач без прав може поставити паузу лише собі
     widget.getPosition((p) => { send({ type: 'control', action: 'pause', position: p }); localUpdate(false, p); });
   });
   on(E.SEEK, (e) => {
     if (muted()) return;
-    if (can('control')) { send({ type: 'control', action: 'seek', position: e.currentPosition }); localUpdate(roomState.playing, e.currentPosition); }
+    if (canCtl()) { send({ type: 'control', action: 'seek', position: e.currentPosition }); localUpdate(roomState.playing, e.currentPosition); }
     else { quiet(); widget.seekTo(roomState.playing ? expectedPosition() : roomState.position); status('noRights'); }
   });
   on(E.PLAY_PROGRESS, (e) => {
@@ -445,12 +452,17 @@ function renderRoom() {
   document.querySelectorAll('[data-perm]').forEach(cb => { cb.checked = !!s.settings[cb.dataset.perm]; });
   $('addForm').hidden = !can('add');
   $('nowTitle').textContent = cur ? cur.title : '';
-  for (const id of ['playPause', 'back', 'fwd', 'seek']) { $(id).disabled = !can('control'); $(id).title = can('control') ? '' : t('noRights'); }
-  $('skipNow').hidden = !can('skip');
-  $('skipBtn').hidden = can('skip') || !can('vote');
+  for (const id of ['playPause', 'back', 'fwd', 'seek']) { $(id).disabled = !canCtl(); $(id).title = canCtl() ? '' : t(linked() ? 'linkedNoCtl' : 'noRights'); }
+  $('skipNow').hidden = !can('skip') || linked();
+  $('skipBtn').hidden = can('skip') || !can('vote') || linked();
+  $('addForm').hidden = !can('add') || linked();
+  $('linkBtn').textContent = t(s.linked ? 'unlink' : 'link'); $('linkBtn').classList.toggle('ghost', !!s.linked);
+  $('linkInfo').textContent = !s.linked ? '' : t(s.ownerSource === 'pc' ? 'linkedPc' : s.ownerSource === 'phone' ? 'linkedPhone' : 'linkedWait');
+  $('linkedNote').hidden = !s.linked;
+  $('linkedNote').textContent = s.linked ? (isOwner ? t('linkedNoteOwner') : t('linkedNote', { name: s.room.ownerName })) : '';
   const voted = s.votes.includes(me.id);
   $('skipBtn').textContent = t(voted ? 'unskip' : 'skip'); $('skipBtn').classList.toggle('on', voted);
-  $('votes').textContent = s.settings.vote && cur ? t('votes', { n: s.votes.length, need: s.needed }) : '';
+  $('votes').textContent = s.settings.vote && cur && !s.linked ? t('votes', { n: s.votes.length, need: s.needed }) : '';
   $('queue').innerHTML = '';
   if (!s.queue.length) $('queue').innerHTML = `<li class="muted">${t('queueEmpty')}</li>`;
   s.queue.forEach((it, i) => {
