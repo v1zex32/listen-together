@@ -74,3 +74,5 @@ form input{min-width:0;flex:1}
 .btnlink:hover{background:var(--bg);color:var(--fg)}
 .steps{list-style:decimal;padding-left:22px;line-height:1.6}.steps li{margin:6px 0}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--dim);padding:0 4px}
+.installbar{display:flex;align-items:center;gap:10px;border:1px solid var(--fg);padding:10px 12px;margin-top:10px;font-size:.9rem}
+.installbar span{flex:1}.installbar button{padding:8px 12px}

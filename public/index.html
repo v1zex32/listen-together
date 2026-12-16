@@ -8,10 +8,29 @@
 <title>Listen Together</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg">
-<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Listen Together">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/themes.css">
+<script>
+// Варіант дизайну: ?theme=neon|soft|vinyl для перегляду, ?theme=bw — повернути чорно-білий
+(function () {
+  var p = new URLSearchParams(location.search).get('theme');
+  if (p) { if (p === 'bw') localStorage.removeItem('lt-theme'); else localStorage.setItem('lt-theme', p); }
+  var th = localStorage.getItem('lt-theme');
+  if (th) document.documentElement.dataset.theme = th;
+})();
+</script>
 </head>
 <body>
+<div id="installBar" class="installbar" hidden>
+  <span id="installText"></span>
+  <button id="installBtn" data-i18n="install"></button>
+  <button id="installClose" class="ghost" aria-label="close">✕</button>
+</div>
 <div class="topbar">
   <span class="logo">LISTEN TOGETHER</span>
   <select id="lang" aria-label="Language"></select>

@@ -7,6 +7,27 @@ let lastServerKey = null, roomState = null, clockOffset = 0, suppressUntil = 0, 
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 
+// ---------- Пропозиція встановити додаток ----------
+// Android і комп'ютер: браузер сам дає подію beforeinstallprompt. iPhone: такої події немає, показуємо підказку.
+let installEvent = null, installMode = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installDismissed = () => Date.now() - (+localStorage.getItem('lt-install-dismissed') || 0) < 7 * 864e5;   // не набридаємо тиждень
+function showInstall(mode) {
+  if (isStandalone() || installDismissed()) return;
+  installMode = mode; $('installBar').hidden = false; $('installBtn').hidden = mode === 'ios';
+  $('installText').textContent = t(mode === 'ios' ? 'installIos' : 'installText');
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; showInstall('prompt'); });
+window.addEventListener('appinstalled', () => { $('installBar').hidden = true; });
+$('installBtn').onclick = async () => {
+  if (!installEvent) return;
+  installEvent.prompt(); const r = await installEvent.userChoice; installEvent = null;
+  $('installBar').hidden = true; if (r.outcome !== 'accepted') localStorage.setItem('lt-install-dismissed', Date.now());
+};
+$('installClose').onclick = () => { $('installBar').hidden = true; localStorage.setItem('lt-install-dismissed', Date.now()); };
+if (isIos() && !isStandalone()) setTimeout(() => showInstall('ios'), 1500);
+
 // ---------- Мова ----------
 for (const [code, d] of Object.entries(I18N)) $('lang').append(new Option(d.name, code, false, code === LANG));
 $('lang').onchange = () => { LANG = $('lang').value; localStorage.setItem('lt-lang', LANG); applyI18n(); redrawAll(); };
@@ -15,6 +36,7 @@ function redrawAll() {
   renderHome(); renderRoom(); renderMembers();
   $('messages').innerHTML = ''; chatLog.forEach(m => addMsg(m, true));
   if (lastStatus) status(...lastStatus);
+  if (installMode && !$('installBar').hidden) $('installText').textContent = t(installMode === 'ios' ? 'installIos' : 'installText');
   $('authBtn').textContent = t(regMode ? 'register' : 'login');
 }
 

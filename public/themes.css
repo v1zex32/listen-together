@@ -1,0 +1,78 @@
+/* Варіанти дизайну на вибір. Основний чорно-білий — у style.css.
+   Вмикаються посиланням ?theme=neon | soft | vinyl (і ?theme=bw — назад). */
+
+/* ===== 1. «Нічний неон»: темно-синій фон, фіолетово-рожеві акценти, заокруглення ===== */
+html[data-theme="neon"]{--bg:#0d0b1f;--fg:#f3f0ff;--line:#2e2a55;--dim:#8f89c2;--soft:#1f1b3d;--acc:#b44dff;--acc2:#ff4fa3}
+html[data-theme="neon"] body{background:radial-gradient(1200px 600px at 80% -10%,#2a1360 0%,transparent 60%),var(--bg);font-family:"Inter","Segoe UI",system-ui,"PingFang SC",sans-serif}
+html[data-theme="neon"] .card{border:1px solid var(--line);border-radius:18px;background:rgba(30,26,64,.6);backdrop-filter:blur(6px)}
+html[data-theme="neon"] button{background:linear-gradient(90deg,var(--acc),var(--acc2));border:0;color:#fff;border-radius:999px;text-transform:none;letter-spacing:0;font-size:.9rem}
+html[data-theme="neon"] button:hover{filter:brightness(1.15);background:linear-gradient(90deg,var(--acc),var(--acc2));color:#fff}
+html[data-theme="neon"] button.ghost,html[data-theme="neon"] .tabs button.ghost{background:transparent;border:1px solid var(--acc);color:#e3c8ff}
+html[data-theme="neon"] button.ghost:hover,html[data-theme="neon"] button.on{background:var(--acc);color:#fff}
+html[data-theme="neon"] input,html[data-theme="neon"] select{border-radius:12px;border-color:var(--line);background:#141130}
+html[data-theme="neon"] input:focus{outline:2px solid var(--acc)}
+html[data-theme="neon"] .topbar{border-bottom-color:var(--line)}
+html[data-theme="neon"] .logo{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+html[data-theme="neon"] h1{background:linear-gradient(90deg,#fff,var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+html[data-theme="neon"] .dot{background:#3dffa8;border-radius:50%;box-shadow:0 0 8px #3dffa8}
+html[data-theme="neon"] .dot.off{background:transparent;box-shadow:none}
+html[data-theme="neon"] .people img,html[data-theme="neon"] #playerBox iframe{filter:none;border-radius:10px}
+html[data-theme="neon"] .people .ph{border-radius:10px;border-color:var(--line)}
+html[data-theme="neon"] input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--acc),var(--acc2))}
+html[data-theme="neon"] input[type=range]::-webkit-slider-thumb{border-radius:50%;background:#fff}
+html[data-theme="neon"] .btnlink{background:linear-gradient(90deg,var(--acc),var(--acc2));border:0;color:#fff;border-radius:999px}
+html[data-theme="neon"] .err{background:transparent;border-left-color:var(--acc2)}
+html[data-theme="neon"] .installbar{border-radius:14px;border-color:var(--acc)}
+
+/* ===== 2. «Світлий м'який»: кремовий фон, помаранчевий як у SoundCloud, тіні ===== */
+html[data-theme="soft"]{--bg:#fbf7f2;--fg:#1f1a17;--line:#eadfd4;--dim:#8a7d72;--soft:#f1e8de;--acc:#ff5500}
+html[data-theme="soft"] body{font-family:"Nunito","Segoe UI",system-ui,"PingFang SC",sans-serif}
+html[data-theme="soft"] .card{border:0;border-radius:20px;background:#fff;box-shadow:0 6px 24px rgba(80,50,20,.08)}
+html[data-theme="soft"] h1{color:var(--acc);text-transform:none;letter-spacing:-.02em}
+html[data-theme="soft"] h2,html[data-theme="soft"] h3{text-transform:none;letter-spacing:0;font-size:1rem}
+html[data-theme="soft"] button{background:var(--acc);border:0;color:#fff;border-radius:14px;text-transform:none;letter-spacing:0;font-size:.9rem}
+html[data-theme="soft"] button:hover{background:#e64d00;color:#fff}
+html[data-theme="soft"] button.ghost{background:var(--soft);color:var(--fg)}
+html[data-theme="soft"] button.ghost:hover,html[data-theme="soft"] button.on{background:#ffe2d1;color:#b33c00}
+html[data-theme="soft"] input,html[data-theme="soft"] select{border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--fg)}
+html[data-theme="soft"] input:focus{outline:2px solid var(--acc)}
+html[data-theme="soft"] label{text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--dim)}
+html[data-theme="soft"] .topbar{border-bottom:0}
+html[data-theme="soft"] .logo{color:var(--acc)}
+html[data-theme="soft"] .dot{background:#2bb673;border-radius:50%}
+html[data-theme="soft"] .dot.off{background:transparent}
+html[data-theme="soft"] .people img,html[data-theme="soft"] #playerBox iframe{filter:none;border-radius:12px}
+html[data-theme="soft"] .people .ph{border-radius:12px;border:0;background:var(--soft)}
+html[data-theme="soft"] input[type=range]::-webkit-slider-runnable-track{background:var(--acc)}
+html[data-theme="soft"] input[type=range]::-webkit-slider-thumb{border-radius:50%;background:var(--acc)}
+html[data-theme="soft"] .btnlink{background:var(--acc);border:0;color:#fff;border-radius:14px}
+html[data-theme="soft"] .err{background:#fff1ea;border-left-color:var(--acc);color:#b33c00}
+html[data-theme="soft"] .installbar{border:0;border-radius:16px;background:#fff;box-shadow:0 6px 24px rgba(80,50,20,.1)}
+html[data-theme="soft"] .tag{border-color:var(--acc);color:var(--acc);border-radius:6px}
+html[data-theme="soft"] .banner{background:var(--acc);border:0;border-radius:14px}
+
+/* ===== 3. «Вініл»: тепла ретро-гама, кавові й гірчичні кольори, шрифт із засічками ===== */
+html[data-theme="vinyl"]{--bg:#2b1e16;--fg:#f4e6cf;--line:#5a4232;--dim:#b49a7e;--soft:#3a2a1f;--acc:#e0a526;--acc2:#c4552b}
+html[data-theme="vinyl"] body{font-family:Georgia,"Times New Roman","Songti SC",serif;background:repeating-radial-gradient(circle at 110% -10%,#2b1e16 0 6px,#2e2018 6px 7px)}
+html[data-theme="vinyl"] .card{border:2px solid var(--line);border-radius:6px;background:#33241a}
+html[data-theme="vinyl"] h1{color:var(--acc);font-style:italic;text-transform:none;letter-spacing:0}
+html[data-theme="vinyl"] h2,html[data-theme="vinyl"] h3{color:var(--acc);font-family:Georgia,serif;letter-spacing:.12em}
+html[data-theme="vinyl"] button{background:var(--acc);border:2px solid var(--acc);color:#2b1e16;border-radius:4px;font-family:Georgia,serif}
+html[data-theme="vinyl"] button:hover{background:#f2bb3d;color:#2b1e16}
+html[data-theme="vinyl"] button.ghost{background:transparent;color:var(--acc)}
+html[data-theme="vinyl"] button.ghost:hover,html[data-theme="vinyl"] button.on{background:var(--acc2);border-color:var(--acc2);color:var(--fg)}
+html[data-theme="vinyl"] input,html[data-theme="vinyl"] select{border:2px solid var(--line);border-radius:4px;background:#241912;font-family:Georgia,serif}
+html[data-theme="vinyl"] input:focus{outline:2px solid var(--acc)}
+html[data-theme="vinyl"] .topbar{border-bottom:2px solid var(--line)}
+html[data-theme="vinyl"] .logo{color:var(--acc);font-family:Georgia,serif;font-style:italic;letter-spacing:.08em}
+html[data-theme="vinyl"] .dot{background:var(--acc);border-radius:50%}
+html[data-theme="vinyl"] .dot.off{background:transparent;border-color:var(--dim)}
+html[data-theme="vinyl"] .people img{filter:sepia(.5);border-radius:50%}
+html[data-theme="vinyl"] .people .ph{border-radius:50%;border:2px solid var(--line);background:radial-gradient(circle,#111 0 20%,#1c1c1c 21% 60%,#c4552b 61% 70%,#1c1c1c 71%)}
+html[data-theme="vinyl"] #playerBox iframe{filter:sepia(.4)}
+html[data-theme="vinyl"] input[type=range]::-webkit-slider-runnable-track{background:var(--acc)}
+html[data-theme="vinyl"] input[type=range]::-webkit-slider-thumb{border-radius:50%;background:var(--acc2)}
+html[data-theme="vinyl"] .btnlink{background:var(--acc);border-color:var(--acc);color:#2b1e16;border-radius:4px}
+html[data-theme="vinyl"] .err{background:transparent;border-left-color:var(--acc2)}
+html[data-theme="vinyl"] .tag{border-color:var(--acc);color:var(--acc)}
+html[data-theme="vinyl"] .installbar{border:2px solid var(--acc);border-radius:6px}
