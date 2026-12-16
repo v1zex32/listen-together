@@ -5,27 +5,58 @@ let me = null, isOwner = false, token = localStorage.getItem('lt-token');
 let phoneName = null, currentRoom = null, friends = [], myRoomsList = [], statuses = {}, viewed = null;
 let lastServerKey = null, roomState = null, clockOffset = 0, suppressUntil = 0, duration = 0, dragging = false, lastStatus = null;
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+// ---------- Service worker і оновлення ----------
+// Після викладення нової версії браузер помічає новий sw.js. Якщо людина не в кімнаті — тихо перезавантажуємо,
+// а якщо слухає музику — показуємо смужку «Є нова версія», щоб не обривати трек.
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    if (currentRoom) { $('updateBar').hidden = false; return; }
+    reloading = true; location.reload();
+  });
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(e => console.warn('SW', e));
+}
 
-// ---------- Пропозиція встановити додаток ----------
-// Android і комп'ютер: браузер сам дає подію beforeinstallprompt. iPhone: такої події немає, показуємо підказку.
+// ---------- Пропозиція встановити застосунок ----------
+// Android і Chrome на комп'ютері: браузер дає подію beforeinstallprompt. Ми не блокуємо його власну пропозицію,
+// а ще показуємо кнопку «Встановити застосунок», яка відкриває той самий системний діалог.
+// iPhone: такої події немає, показуємо підказку «Поділитися → На початковий екран».
 let installEvent = null, installMode = null;
-const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true;
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const installDismissed = () => Date.now() - (+localStorage.getItem('lt-install-dismissed') || 0) < 7 * 864e5;   // не набридаємо тиждень
+const installDismissed = () => Date.now() - (+localStorage.getItem('lt-install-dismissed') || 0) < 7 * 864e5;   // смужку не показуємо тиждень після «✕»
+let appInstalled = isStandalone();
+function hideInstall() { $('installBar').hidden = true; $('installHome').hidden = true; }
 function showInstall(mode) {
-  if (isStandalone() || installDismissed()) return;
-  installMode = mode; $('installBar').hidden = false; $('installBtn').hidden = mode === 'ios';
+  if (appInstalled || isStandalone()) return hideInstall();
+  installMode = mode;
+  $('installHome').hidden = mode !== 'prompt';            // кнопка на головній є завжди, поки можна встановити
+  if (installDismissed()) return;
+  $('installBar').hidden = false; $('installBtn').hidden = mode === 'ios';
   $('installText').textContent = t(mode === 'ios' ? 'installIos' : 'installText');
 }
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; showInstall('prompt'); });
-window.addEventListener('appinstalled', () => { $('installBar').hidden = true; });
-$('installBtn').onclick = async () => {
+window.addEventListener('beforeinstallprompt', (e) => { installEvent = e; showInstall('prompt'); });
+window.addEventListener('appinstalled', () => { appInstalled = true; installEvent = null; hideInstall(); });
+matchMedia('(display-mode: standalone)').addEventListener('change', (e) => { if (e.matches) { appInstalled = true; hideInstall(); } });
+async function doInstall() {
   if (!installEvent) return;
-  installEvent.prompt(); const r = await installEvent.userChoice; installEvent = null;
-  $('installBar').hidden = true; if (r.outcome !== 'accepted') localStorage.setItem('lt-install-dismissed', Date.now());
-};
+  const ev = installEvent; installEvent = null;
+  await ev.prompt();                                       // системний діалог Chrome / Android
+  const r = await ev.userChoice;
+  hideInstall();
+  if (r.outcome === 'accepted') appInstalled = true; else localStorage.setItem('lt-install-dismissed', Date.now());
+}
+$('installBtn').onclick = doInstall; $('installHomeBtn').onclick = doInstall;
 $('installClose').onclick = () => { $('installBar').hidden = true; localStorage.setItem('lt-install-dismissed', Date.now()); };
+$('updateBtn').onclick = () => location.reload();
+// Якщо застосунок уже встановлений, а сайт відкрили у вкладці — Chrome сам не дає beforeinstallprompt; додатково перевіряємо.
+if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(apps => { if (apps.length) { appInstalled = true; hideInstall(); } }).catch(() => {});
 if (isIos() && !isStandalone()) setTimeout(() => showInstall('ios'), 1500);
 
 // ---------- Мова ----------

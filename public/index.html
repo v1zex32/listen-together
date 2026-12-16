@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="listen-together" content="1">
 <title>Listen Together</title>
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,6 +30,10 @@
   <span id="installText"></span>
   <button id="installBtn" data-i18n="install"></button>
   <button id="installClose" class="ghost" aria-label="close">✕</button>
+</div>
+<div id="updateBar" class="installbar" hidden>
+  <span data-i18n="updateText"></span>
+  <button id="updateBtn" data-i18n="updateBtn"></button>
 </div>
 <div class="topbar">
   <span class="logo">LISTEN TOGETHER</span>
@@ -67,6 +71,7 @@
     <div><b id="meName"></b> <span class="muted">· <span data-i18n="myId"></span> <span id="meId" class="mono"></span></span> <button id="copyId" class="ghost mini" data-i18n="copy"></button></div>
     <button id="logoutBtn" class="ghost" data-i18n="logout"></button>
   </header>
+  <div id="installHome" class="installhome" hidden><button id="installHomeBtn" data-i18n="installApp"></button></div>
   <div class="layout">
     <div>
       <section class="card">

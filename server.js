@@ -136,7 +136,11 @@ async function api(req, res, p) {
   return json(res, 404, { error: 'notFound' });
 }
 
+const VERSION = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const server = http.createServer(async (req, res) => {
+  // На Render сайт іде через HTTPS-проксі; якщо хтось відкрив http:// — перекидаємо на https://
+  if (req.headers['x-forwarded-proto'] === 'http') { res.writeHead(301, { Location: 'https://' + req.headers.host + req.url }); return res.end(); }
+  if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.startsWith('/api/')) {
     try { return await api(req, res, p); } catch (e) { console.error(e); return json(res, 500, { error: 'server' }); }
@@ -146,7 +150,10 @@ const server = http.createServer(async (req, res) => {
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    const headers = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
+    if (p === '/manifest.json') headers['Content-Type'] = 'application/manifest+json';
+    if (p === '/sw.js') { data = data.toString().replace('__VERSION__', VERSION); headers['Cache-Control'] = 'no-store'; }
+    res.writeHead(200, headers);
     res.end(data);
   });
 });

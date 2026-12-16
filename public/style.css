@@ -78,3 +78,4 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--di
 .installbar span{flex:1}.installbar button{padding:8px 12px}
 .topsel{display:flex;gap:6px;flex-wrap:nowrap;justify-content:flex-end;min-width:0}
 @media(max-width:480px){.topsel select{padding:5px 4px;font-size:.8rem;max-width:42vw}.topbar .logo{font-size:.75rem}}
+.installhome{margin:10px 0}.installhome button{width:100%}
