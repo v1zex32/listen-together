@@ -177,6 +177,12 @@
             <button id="playPause" data-i18n="play"></button>
             <button id="fwd" class="ghost" data-i18n="fwd15"></button>
           </div>
+          <div class="volrow">
+            <button id="volMute" class="ghost mini" aria-label="mute">🔊</button>
+            <input id="volume" type="range" min="0" max="100" value="80" aria-label="volume">
+            <span id="volVal" class="muted small mono">80%</span>
+            <span id="volIos" class="muted small" data-i18n="volumeIos" hidden></span>
+          </div>
           <div class="skiprow">
             <button id="skipNow" class="ghost" data-i18n="skipNow"></button>
             <button id="skipBtn" class="ghost" data-i18n="skip"></button>

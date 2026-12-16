@@ -336,7 +336,7 @@ function showPlayer(on) {
 }
 function loadTrack(url, then) {
   const opts = { auto_play: false, visual: false, color: '#000000', show_comments: false, hide_related: true, show_artwork: true };
-  const ready = () => { widget.getDuration((d) => { duration = d; $('tDur').textContent = fmt(d); }); then && then(); };
+  const ready = () => { applyVolume(); widget.getDuration((d) => { duration = d; $('tDur').textContent = fmt(d); }); then && then(); };
   if (!widget) {
     const iframe = document.createElement('iframe');
     iframe.allow = 'autoplay';
@@ -347,6 +347,25 @@ function loadTrack(url, then) {
     widget.bind(SC.Widget.Events.READY, ready);
   } else widget.load(url, { ...opts, callback: ready });
 }
+
+// ---------- Гучність: у кожного своя, іншим не передається, запамʼятовується ----------
+let volume = Math.min(100, Math.max(0, +(localStorage.getItem('lt-volume') ?? 80)));
+let volBeforeMute = +(localStorage.getItem('lt-volume-prev') || 80) || 80;
+function applyVolume() {
+  $('volume').value = volume; $('volVal').textContent = volume + '%';
+  $('volMute').textContent = volume === 0 ? '🔇' : volume < 50 ? '🔉' : '🔊';
+  $('volume').style.setProperty('--vol', volume + '%');
+  if (widget && widget.setVolume) widget.setVolume(volume);
+}
+function setVolume(v) { volume = Math.round(Math.min(100, Math.max(0, v))); localStorage.setItem('lt-volume', volume); applyVolume(); }
+$('volume').addEventListener('input', () => setVolume(+$('volume').value));
+$('volMute').onclick = () => {
+  if (volume > 0) { volBeforeMute = volume; localStorage.setItem('lt-volume-prev', volume); setVolume(0); }
+  else setVolume(volBeforeMute || 80);
+};
+// На iPhone/iPad браузер не дозволяє сайту міняти гучність — лише кнопки телефону.
+if (isIos()) { $('volume').hidden = true; $('volVal').hidden = true; $('volMute').hidden = true; $('volIos').hidden = false; }
+applyVolume();
 
 function bindWidget() {
   const E = SC.Widget.Events, w = widget;
