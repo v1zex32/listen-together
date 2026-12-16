@@ -34,7 +34,7 @@ async function init() {
     CREATE TABLE IF NOT EXISTS friends (
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, friend_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       PRIMARY KEY (user_id, friend_id));
-    ALTER TABLE users ADD COLUMN IF NOT EXISTS lastfm TEXT;`);
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS listenbrainz TEXT;`);
 }
 
 // Паролі зберігаємо лише як «відбиток» (scrypt), сам пароль ніде не лежить.
@@ -83,11 +83,12 @@ async function userByToken(token) {
   const { rows } = await q('SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = $1', [token]);
   return rows[0] || null;
 }
-const setLastfm = (id, name) => q('UPDATE users SET lastfm = $2 WHERE id = $1', [id, name || null]);
-async function getLastfm(id) { const { rows } = await q('SELECT lastfm FROM users WHERE id = $1', [id]); return rows[0] ? rows[0].lastfm : null; }
-async function lastfmOf(ids) {   // для яких людей з цього списку вказано ім'я Last.fm
+// Ім'я на ListenBrainz: звідти беремо, що людина слухає на телефоні
+const setListenbrainz = (id, name) => q('UPDATE users SET listenbrainz = $2 WHERE id = $1', [id, name || null]);
+async function getListenbrainz(id) { const { rows } = await q('SELECT listenbrainz FROM users WHERE id = $1', [id]); return rows[0] ? rows[0].listenbrainz : null; }
+async function listenbrainzOf(ids) {   // для яких людей з цього списку вказано ім'я ListenBrainz
   if (!ids.length) return [];
-  const { rows } = await q('SELECT id, lastfm FROM users WHERE id = ANY($1) AND lastfm IS NOT NULL', [ids]);
+  const { rows } = await q('SELECT id, listenbrainz FROM users WHERE id = ANY($1) AND listenbrainz IS NOT NULL', [ids]);
   return rows;
 }
 async function getUser(id) { const { rows } = await q('SELECT id, name FROM users WHERE id = $1', [id]); return rows[0] || null; }
@@ -117,4 +118,4 @@ async function friendsOf(userId) {
 const addFriend = (userId, friendId) => q('INSERT INTO friends VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, friendId]);
 const removeFriend = (userId, friendId) => q('DELETE FROM friends WHERE user_id = $1 AND friend_id = $2', [userId, friendId]);
 
-module.exports = { setLastfm, getLastfm, lastfmOf, init, createUser, login, logout, userByToken, getUser, createRoom, getRoom, myRooms, saveRoomSettings, friendsOf, addFriend, removeFriend };
+module.exports = { setListenbrainz, getListenbrainz, listenbrainzOf, init, createUser, login, logout, userByToken, getUser, createRoom, getRoom, myRooms, saveRoomSettings, friendsOf, addFriend, removeFriend };

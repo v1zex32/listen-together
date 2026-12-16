@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let ws, widget, loadedId = null, readyId = null;
 let me = null, isOwner = false, token = localStorage.getItem('lt-token');
-let lastfmName = null, lastfmEnabled = false, currentRoom = null, friends = [], myRoomsList = [], statuses = {}, viewed = null;
+let phoneName = null, currentRoom = null, friends = [], myRoomsList = [], statuses = {}, viewed = null;
 let lastServerKey = null, roomState = null, clockOffset = 0, suppressUntil = 0, duration = 0, dragging = false, lastStatus = null;
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
@@ -62,7 +62,7 @@ async function boot() {
   if (!token) { show('auth'); setMode(false); return; }
   try {
     const r = await apiCall('GET', '/api/me');
-    me = r.user; friends = r.friends; myRoomsList = r.rooms; lastfmName = r.lastfm; lastfmEnabled = r.lastfmEnabled;
+    me = r.user; friends = r.friends; myRoomsList = r.rooms; phoneName = r.listenbrainz;
   } catch { return; }
   connect();
   const m = location.pathname.match(/^\/room\/(\d{6})$/);
@@ -134,14 +134,14 @@ $('androidHowBtn').onclick = () => { history.pushState(null, '', '/android'); sh
 $('androidBack').onclick = () => goHome();
 $('lfmForm').onsubmit = async (e) => {
   e.preventDefault(); $('lfmErr').textContent = '';
-  try { lastfmName = (await apiCall('PUT', '/api/lastfm', { name: $('lfmName').value.trim() })).lastfm; renderHome(); }
+  try { phoneName = (await apiCall('PUT', '/api/listenbrainz', { name: $('lfmName').value.trim() })).listenbrainz; renderHome(); }
   catch (err) { $('lfmErr').textContent = errText(err); }
 };
 function renderHome() {
   if (!me) return;
   $('extState').textContent = t(hasExtension() ? 'extOn' : 'extOff');
-  $('lfmState').textContent = (lastfmName ? t('lfmOn', { name: lastfmName }) : t('lfmOff')) + (lastfmEnabled ? '' : ' ' + t('lfmNotReady'));
-  if (document.activeElement !== $('lfmName')) $('lfmName').value = lastfmName || '';
+  $('lfmState').textContent = phoneName ? t('lfmOn', { name: phoneName }) : t('lfmOff');
+  if (document.activeElement !== $('lfmName')) $('lfmName').value = phoneName || '';
   $('meName').textContent = me.name; $('meId').textContent = me.id;
   $('myRoomsCard').hidden = !myRoomsList.length; $('myRooms').innerHTML = '';
   for (const r of myRoomsList) {

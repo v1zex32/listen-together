@@ -59,20 +59,20 @@ async function api(req, res, p) {
     announce(me.id);
     return json(res, 200, {});
   }
-  if (req.method === 'PUT' && p === '/api/lastfm') {   // ім'я на Last.fm, звідки брати трек із телефону
+  if (req.method === 'PUT' && p === '/api/listenbrainz') {   // ім'я на ListenBrainz, звідки брати трек із телефону
     const b = await readBody(req); const name = String(b.name || '').trim();
-    if (name && !LASTFM_NAME.test(name)) return json(res, 400, { error: 'badLastfm' });
-    if (name && LASTFM_KEY) {
-      const info = await lastfmCall({ method: 'user.getinfo', user: name });
-      if (!info || info.error) return json(res, 404, { error: 'noLastfm' });
+    if (name && !LB_NAME.test(name)) return json(res, 400, { error: 'badPhoneName' });
+    if (name) {
+      const r = await lbPlayingNow(name);
+      if (r === 'missing') return json(res, 404, { error: 'noPhoneUser' });
     }
-    await db.setLastfm(me.id, name || null);
-    if (!name) { lfm.delete(me.id); announce(me.id); } else pollLastfm([{ id: me.id, lastfm: name }]);
-    return json(res, 200, { lastfm: name || null });
+    await db.setListenbrainz(me.id, name || null);
+    if (!name) { phoneNow.delete(me.id); announce(me.id); } else pollPhones([{ id: me.id, listenbrainz: name }]);
+    return json(res, 200, { listenbrainz: name || null });
   }
   if (req.method === 'POST' && p === '/api/logout') { await db.logout(tokenOf(req)); return json(res, 200, {}); }
   if (req.method === 'GET' && p === '/api/me') return json(res, 200, { user: me, friends: await db.friendsOf(me.id), rooms: await db.myRooms(me.id),
-    lastfm: await db.getLastfm(me.id), lastfmEnabled: !!LASTFM_KEY });
+    listenbrainz: await db.getListenbrainz(me.id) });
   let m;
   if (req.method === 'GET' && (m = p.match(/^\/api\/users\/(\d+)$/))) {
     const u = await db.getUser(m[1]); return u ? json(res, 200, { user: u }) : json(res, 404, { error: 'noUser' });
@@ -119,40 +119,43 @@ const live = new Map();    // roomId -> { info, current, queue, playing, positio
 let nextItem = 1;
 const external = new Map();  // userId -> трек із SoundCloud (від розширення) і коли він прийшов
 const EXTERNAL_TTL = 90000;   // розширення нагадує кожні 30 с; якщо 90 с тиші — вважаємо, що людина вже не слухає
-const lfm = new Map();       // userId -> трек, який Last.fm показує як «зараз грає» (скробблер на телефоні)
+const phoneNow = new Map();  // userId -> трек, який ListenBrainz показує як «зараз грає» (скробблер на телефоні)
 setInterval(() => {
-  for (const map of [external, lfm]) for (const [id, t] of map) if (now() - t.at > EXTERNAL_TTL) { map.delete(id); announce(id); }
+  for (const map of [external, phoneNow]) for (const [id, t] of map) if (now() - t.at > EXTERNAL_TTL) { map.delete(id); announce(id); }
 }, 15000);
 
-// ---------- Last.fm: що людина слухає на телефоні ----------
-const LASTFM_KEY = process.env.LASTFM_API_KEY || '';
-const LASTFM_API = process.env.LASTFM_API_URL || 'https://ws.audioscrobbler.com/2.0/';
-const LASTFM_NAME = /^[A-Za-z][A-Za-z0-9_-]{1,14}$/;
-async function lastfmCall(params) {
+// ---------- ListenBrainz: що людина слухає на телефоні (відкритий API, ключ не потрібен) ----------
+const LB_API = process.env.LISTENBRAINZ_API_URL || 'https://api.listenbrainz.org';
+const LB_NAME = /^[^\/?#\s][^\/?#]{0,63}$/;
+// Повертає трек, null (нічого не грає), 'missing' (немає такої людини) або undefined (сервіс не відповів)
+async function lbPlayingNow(name) {
   try {
-    const r = await fetch(LASTFM_API + '?' + new URLSearchParams({ ...params, api_key: LASTFM_KEY, format: 'json' }), { signal: AbortSignal.timeout(5000) });
-    return await r.json();
-  } catch { return null; }
+    const r = await fetch(`${LB_API}/1/user/${encodeURIComponent(name)}/playing-now`, { headers: { 'User-Agent': 'ListenTogether/0.1' }, signal: AbortSignal.timeout(5000) });
+    if (r.status === 404) return 'missing';
+    if (!r.ok) return undefined;
+    const j = await r.json();
+    const l = j && j.payload && j.payload.listens && j.payload.listens[0];
+    if (!l || !l.track_metadata || !l.track_metadata.track_name) return null;
+    const md = l.track_metadata, info = md.additional_info || {};
+    const url = [info.origin_url, info.recording_url].find(u => /^https:\/\//.test(u || '')) || '';
+    const mbid = info.release_mbid || (md.mbid_mapping && md.mbid_mapping.release_mbid);
+    return { title: (md.artist_name ? md.artist_name + ' — ' : '') + md.track_name, url: url.slice(0, 500),
+      artwork: /^[0-9a-f-]{36}$/.test(mbid || '') ? `https://coverartarchive.org/release/${mbid}/front-250` : '' };
+  } catch { return undefined; }
 }
-async function pollLastfm(rows) {
-  if (!LASTFM_KEY) return;
-  for (const { id, lastfm } of rows) {
-    const j = await lastfmCall({ method: 'user.getrecenttracks', user: lastfm, limit: 1 });
-    const tr = j && j.recenttracks && [].concat(j.recenttracks.track || [])[0];
-    const before = JSON.stringify(lfm.get(id) && { ...lfm.get(id), at: 0 });
-    if (tr && tr['@attr'] && tr['@attr'].nowplaying === 'true') {
-      const img = [].concat(tr.image || []).map(i => i['#text']).filter(Boolean).pop() || '';
-      const artist = (tr.artist && (tr.artist['#text'] || tr.artist.name)) || '';
-      lfm.set(id, { title: (artist ? artist + ' — ' : '') + tr.name, url: /^https:\/\//.test(tr.url || '') ? tr.url : '', artwork: /^https:\/\//.test(img) ? img : '', playing: true, at: now() });
-    } else if (j && j.recenttracks) lfm.delete(id);
-    else continue;   // Last.fm не відповів — нічого не змінюємо
-    if (JSON.stringify(lfm.get(id) && { ...lfm.get(id), at: 0 }) !== before) announce(id);
+async function pollPhones(rows) {
+  for (const { id, listenbrainz } of rows) {
+    const tr = await lbPlayingNow(listenbrainz);
+    if (tr === undefined) continue;   // сервіс не відповів — нічого не змінюємо
+    const before = phoneNow.has(id) ? phoneNow.get(id).title : null;
+    if (tr && tr !== 'missing') phoneNow.set(id, { ...tr, playing: true, at: now() }); else phoneNow.delete(id);
+    if ((phoneNow.has(id) ? phoneNow.get(id).title : null) !== before) announce(id);
   }
 }
-// Раз на 30 секунд перевіряємо тих, за ким зараз хтось стежить (друзі онлайн), щоб не смикати Last.fm даремно
+// Раз на 30 секунд перевіряємо тих, за ким зараз хтось стежить (друзі онлайн), щоб не смикати сервіс даремно
 setInterval(async () => {
   const watched = new Set(); for (const c of conns.values()) for (const id of c.watch) watched.add(id);
-  if (watched.size) pollLastfm(await db.lastfmOf([...watched]).catch(() => []));
+  if (watched.size) pollPhones(await db.listenbrainzOf([...watched]).catch(() => []));
 }, 30000);
 
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
@@ -170,11 +173,11 @@ function publicState(roomId) {
 }
 const pushState = (roomId, extra = {}) => { if (!live.has(roomId)) return; const st = publicState(roomId); for (const [ws] of inRoom(roomId)) send(ws, { type: 'state', state: st, serverTime: now(), ...extra }); };
 
-// Статус людини: онлайн чи ні, в якій кімнаті і що грає (з усіх її вкладок беремо «найцікавішу»)
+// Статус людини: онлайн чи ні, в якій кімнаті і що грає (кімната, розширення або телефон)
 function statusOf(userId) {
   const mine = [...conns.values()].filter(c => c.user.id === userId);
   const ext = external.get(userId);
-  const phone = lfm.get(userId);
+  const phone = phoneNow.get(userId);
   const extTrack = ext ? { title: ext.title, url: ext.url, artwork: ext.artwork, playing: ext.playing } : null;
   const phoneTrack = phone ? { title: phone.title, url: phone.url, artwork: phone.artwork, playing: true } : null;
   if (!mine.length) {
