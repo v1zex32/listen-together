@@ -1,50 +1,190 @@
 // Listen Together — логіка в браузері.
 const $ = (id) => document.getElementById(id);
-let ws, widget, loadedId = null, readyId = null, room, name, me = { id: null, isOwner: false };
-let roomState = null, clockOffset = 0, suppressUntil = 0, duration = 0, dragging = false, lastUsers = [], lastStatus = null;
-const clientId = localStorage.getItem('lt-client') || (() => { const k = crypto.randomUUID(); localStorage.setItem('lt-client', k); return k; })();
+let ws, widget, loadedId = null, readyId = null;
+let me = null, isOwner = false, token = localStorage.getItem('lt-token');
+let currentRoom = null, friends = [], myRoomsList = [], statuses = {}, viewed = null;
+let lastServerKey = null, roomState = null, clockOffset = 0, suppressUntil = 0, duration = 0, dragging = false, lastStatus = null;
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 
 // ---------- Мова ----------
 for (const [code, d] of Object.entries(I18N)) $('lang').append(new Option(d.name, code, false, code === LANG));
-$('lang').onchange = () => { LANG = $('lang').value; localStorage.setItem('lt-lang', LANG); applyI18n(); renderRoom(); renderFriends(lastUsers); $('messages').innerHTML = ''; chatLog.forEach(m => addMsg(m, true)); if (lastStatus) status(...lastStatus); };
+$('lang').onchange = () => { LANG = $('lang').value; localStorage.setItem('lt-lang', LANG); applyI18n(); redrawAll(); };
 applyI18n();
+function redrawAll() {
+  renderHome(); renderRoom(); renderMembers();
+  $('messages').innerHTML = ''; chatLog.forEach(m => addMsg(m, true));
+  if (lastStatus) status(...lastStatus);
+  $('authBtn').textContent = t(regMode ? 'register' : 'login');
+}
 
-// ---------- Вхід ----------
-const pathRoom = location.pathname.startsWith('/room/') ? decodeURIComponent(location.pathname.slice(6)) : '';
-$('room').value = pathRoom || localStorage.getItem('lt-room') || '';
-$('name').value = localStorage.getItem('lt-name') || '';
-$('joinBtn').onclick = () => {
-  name = $('name').value.trim() || 'Guest';
-  room = $('room').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') || 'lobby';
-  localStorage.setItem('lt-name', name); localStorage.setItem('lt-room', room);
-  history.replaceState(null, '', '/room/' + room);
-  $('join').hidden = true; $('app').hidden = false; $('roomName').textContent = room;
-  connect();
+// ---------- Екрани ----------
+function show(screen) { for (const id of ['auth', 'home', 'app']) $(id).hidden = id !== screen; }
+async function apiCall(method, url, body) {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({ error: 'server' }));
+  if (r.status === 401 && data.error === 'notLoggedIn') { signOut(); throw data; }
+  if (!r.ok) throw data;
+  return data;
+}
+const errText = (e) => t('err_' + ((e && e.error) || 'server'));
+
+// ---------- Реєстрація і вхід ----------
+let regMode = false;
+function setMode(reg) {
+  regMode = reg;
+  $('tabLogin').className = reg ? 'ghost' : 'on'; $('tabRegister').className = reg ? 'on' : 'ghost';
+  $('aNameRow').hidden = !reg; $('idHint').hidden = !reg;
+  $('aPw').autocomplete = reg ? 'new-password' : 'current-password';
+  $('authBtn').textContent = t(reg ? 'register' : 'login'); $('authErr').textContent = '';
+}
+$('tabLogin').onclick = () => setMode(false);
+$('tabRegister').onclick = () => setMode(true);
+$('authForm').onsubmit = async (e) => {
+  e.preventDefault(); $('authErr').textContent = '';
+  const body = { id: $('aId').value.trim().toLowerCase(), password: $('aPw').value, name: $('aName').value.trim() };
+  try {
+    const r = await apiCall('POST', regMode ? '/api/register' : '/api/login', body);
+    token = r.token; localStorage.setItem('lt-token', token); $('aPw').value = '';
+    await boot();
+  } catch (err) { $('authErr').textContent = errText(err); }
 };
+function signOut() {
+  token = null; me = null; localStorage.removeItem('lt-token');
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  dropPlayer(); currentRoom = null; history.replaceState(null, '', '/'); show('auth'); setMode(false);
+}
+$('logoutBtn').onclick = async () => { try { await apiCall('POST', '/api/logout'); } catch {} signOut(); };
+
+// ---------- Запуск ----------
+async function boot() {
+  if (!token) { show('auth'); setMode(false); return; }
+  try {
+    const r = await apiCall('GET', '/api/me');
+    me = r.user; friends = r.friends; myRoomsList = r.rooms;
+  } catch { return; }
+  connect();
+  const m = location.pathname.match(/^\/room\/([A-Za-z0-9]{6})$/);
+  if (m) enterRoom(m[1].toUpperCase(), true); else goHome(true);
+}
+window.addEventListener('popstate', () => {
+  if (!me) return;
+  const m = location.pathname.match(/^\/room\/([A-Za-z0-9]{6})$/);
+  if (m) enterRoom(m[1].toUpperCase(), true); else goHome(true);
+});
+
+// ---------- Головна ----------
+function goHome(noPush) {
+  if (currentRoom) { send({ type: 'leave' }); currentRoom = null; dropPlayer(); }
+  if (!noPush) history.pushState(null, '', '/'); else history.replaceState(null, '', '/');
+  show('home'); renderHome();
+}
+$('backBtn').onclick = () => goHome();
+$('createForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const r = await apiCall('POST', '/api/rooms', { name: $('newRoomName').value.trim() });
+    $('newRoomName').value = ''; myRoomsList.unshift({ id: r.room.id, name: r.room.name }); enterRoom(r.room.id);
+  } catch (err) { $('joinErr').textContent = errText(err); }
+};
+$('joinForm').onsubmit = async (e) => {
+  e.preventDefault(); $('joinErr').textContent = '';
+  const id = $('joinId').value.trim().toUpperCase();
+  try { await apiCall('GET', '/api/rooms/' + encodeURIComponent(id)); $('joinId').value = ''; enterRoom(id); }
+  catch (err) { $('joinErr').textContent = errText(err.error === 'notFound' ? { error: 'noRoom' } : err); }
+};
+$('findForm').onsubmit = async (e) => {
+  e.preventDefault(); $('findErr').textContent = ''; viewed = null; renderHome();
+  const id = $('findId').value.trim().toLowerCase();
+  try { const r = await apiCall('GET', '/api/users/' + encodeURIComponent(id)); viewed = r.user; sendWatch(); renderHome(); }
+  catch (err) { $('findErr').textContent = errText(err.error === 'notFound' ? { error: 'noUser' } : err); }
+};
+async function addFriend(id) { try { friends = (await apiCall('POST', '/api/friends', { id })).friends; sendWatch(); renderHome(); } catch (err) { $('findErr').textContent = errText(err); } }
+async function removeFriend(id) { friends = (await apiCall('DELETE', '/api/friends/' + id)).friends; sendWatch(); renderHome(); }
+const sendWatch = () => send({ type: 'watch', ids: [...friends.map(f => f.id), ...(viewed ? [viewed.id] : [])] });
+
+function statusLine(st) {
+  if (!st || !st.online) return t('offline');
+  return st.room ? t('inRoomNamed', { room: st.room.name }) : t('onlineNoRoom');
+}
+function personRow(u, st, actions) {
+  const li = document.createElement('li');
+  const art = st && st.track && st.track.artwork ? Object.assign(document.createElement('img'), { src: st.track.artwork, alt: '' }) : Object.assign(document.createElement('div'), { className: 'ph', textContent: '♪' });
+  const info = document.createElement('div'); info.className = 'info';
+  const who = document.createElement('div'); who.innerHTML = `<span class="dot${st && st.online ? '' : ' off'}"></span>`;
+  who.append(u.name + ' '); const at = document.createElement('span'); at.className = 'muted small'; at.textContent = '@' + u.id; who.append(at);
+  const what = document.createElement('div'); what.className = 'small muted';
+  if (st && st.track) { const a = Object.assign(document.createElement('a'), { href: st.track.url, target: '_blank', rel: 'noopener', textContent: st.track.title }); what.append(st.track.playing ? '▶ ' : '❚❚ ', a); }
+  else what.textContent = statusLine(st);
+  const where = document.createElement('div'); where.className = 'small muted'; if (st && st.track) where.textContent = statusLine(st);
+  info.append(who, what, where);
+  const acts = document.createElement('div'); acts.className = 'acts';
+  for (const [label, fn, ghost] of actions) { const b = document.createElement('button'); b.textContent = t(label); if (ghost) b.className = 'ghost'; b.onclick = fn; acts.append(b); }
+  li.append(art, info, acts); return li;
+}
+function renderHome() {
+  if (!me) return;
+  $('meName').textContent = me.name; $('meId').textContent = me.id;
+  $('myRoomsCard').hidden = !myRoomsList.length; $('myRooms').innerHTML = '';
+  for (const r of myRoomsList) {
+    const li = document.createElement('li'), txt = document.createElement('span');
+    txt.append(r.name + ' '); const id = document.createElement('span'); id.className = 'muted mono small'; id.textContent = r.id; txt.append(id);
+    const b = document.createElement('button'); b.textContent = t('enter'); b.onclick = () => enterRoom(r.id);
+    li.append(txt, b); $('myRooms').append(li);
+  }
+  const joinAct = (st) => st && st.room ? [['joinTo', () => enterRoom(st.room.id)]] : [];
+  $('found').innerHTML = '';
+  if (viewed) {
+    const st = statuses[viewed.id], isFriend = friends.some(f => f.id === viewed.id);
+    $('found').append(personRow(viewed, st, [...joinAct(st), ...(isFriend || viewed.id === me.id ? [] : [['addFriend', () => addFriend(viewed.id), true]])]));
+  }
+  $('friendList').innerHTML = '';
+  if (!friends.length) $('friendList').innerHTML = `<li class="muted small">${t('noFriends')}</li>`;
+  for (const f of friends) {
+    const st = statuses[f.id];
+    $('friendList').append(personRow(f, st, [...joinAct(st), ['removeFriend', () => removeFriend(f.id), true]]));
+  }
+}
+
+// ---------- Кімната ----------
+function enterRoom(id, noPush) {
+  if (currentRoom !== id) { dropPlayer(); roomState = null; lastServerKey = null; chatLog.length = 0; $('messages').innerHTML = ''; $('queue').innerHTML = ''; $('friends').innerHTML = ''; status('online'); }
+  currentRoom = id; isOwner = false;
+  if (!noPush) history.pushState(null, '', '/room/' + id); else history.replaceState(null, '', '/room/' + id);
+  $('roomIdLabel').textContent = id; $('roomName').textContent = '';
+  show('app'); send({ type: 'join', room: id });
+}
+function dropPlayer() {
+  if (widget) { try { widget.pause(); } catch {} }
+  const f = $('playerBox').querySelector('iframe'); if (f) f.remove();
+  widget = null; loadedId = readyId = null; showPlayer(false); $('nowTitle').textContent = ''; $('tapToSync').hidden = true;
+}
 $('shareBtn').onclick = async () => {
-  const link = `${location.origin}/room/${room}`;
-  if (navigator.share) try { return await navigator.share({ title: 'Listen Together', url: link }); } catch {}
+  const link = `${location.origin}/room/${currentRoom}`;
+  if (navigator.share) try { return await navigator.share({ title: 'Listen Together · ID ' + currentRoom, url: link }); } catch {}
   await navigator.clipboard.writeText(link); status('linkCopied');
 };
 
 // ---------- Зв'язок із сервером ----------
 function connect() {
+  if (ws) { ws.onclose = null; ws.close(); }
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { send({ type: 'hello', name, room, clientId }); status('online'); };
-  ws.onclose = () => { status('reconnecting'); setTimeout(connect, 2000); };
+  ws.onopen = () => send({ type: 'hello', token });
+  ws.onclose = () => { if (me) { status('reconnecting'); setTimeout(connect, 2000); } };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === 'welcome') { me = { id: m.you, isOwner: m.isOwner }; renderRoom(); }
-    if (m.type === 'state') onState(m);
-    if (m.type === 'presence') renderFriends(lastUsers = m.users);
-    if (m.type === 'chat') addMsg(m);
+    if (m.type === 'authError') return signOut();
+    if (m.type === 'welcome') { sendWatch(); if (currentRoom) send({ type: 'join', room: currentRoom }); status('online'); }
+    if (m.type === 'joined') { isOwner = m.isOwner; renderRoom(); }
+    if (m.type === 'joinError') { currentRoom = null; goHome(); $('joinErr').textContent = errText({ error: m.error }); }
+    if (m.type === 'state' && currentRoom) onState(m);
+    if (m.type === 'status') { statuses[m.id] = m.status; renderHome(); }
+    if (m.type === 'chat' && currentRoom) addMsg(m);
   };
 }
 const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 function status(key, vars) { lastStatus = [key, vars]; $('status').textContent = t(key, vars); }
-const can = (perm) => me.isOwner || !!(roomState && roomState.settings && roomState.settings[perm]);
+const can = (perm) => isOwner || !!(roomState && roomState.settings && roomState.settings[perm]);
 const quiet = (ms = 1500) => { suppressUntil = Date.now() + ms; };
 const muted = () => Date.now() < suppressUntil;
 
@@ -59,9 +199,11 @@ function onState(m) {
   clockOffset = m.serverTime - Date.now();
   const prev = roomState; roomState = m.state;
   if (m.action && m.action !== 'unvoted') status('a_' + m.action, { name: m.byName, title: m.title });
-  renderRoom();
+  renderRoom(); renderMembers();
   const mine = m.by === me.id && ['play', 'pause', 'seek'].includes(m.action);
-  const changed = !prev || prev.updatedAt !== roomState.updatedAt || (prev.current && prev.current.id) !== (roomState.current && roomState.current.id);
+  // Порівнюємо лише з тим, що востаннє казав сервер (а не з нашими локальними змінами)
+  const key = roomState.updatedAt + ':' + (roomState.current ? roomState.current.id : '-');
+  const changed = key !== lastServerKey; lastServerKey = key;
   if (!mine && changed) syncPlayer();
 }
 
@@ -99,8 +241,9 @@ function loadTrack(url, then) {
 }
 
 function bindWidget() {
-  const E = SC.Widget.Events;
-  widget.bind(E.PLAY, () => {
+  const E = SC.Widget.Events, w = widget;
+  const on = (ev, fn) => w.bind(ev, (e) => { if (widget === w) fn(e); });   // ігноруємо події старого плеєра
+  on(E.PLAY, () => {
     $('tapToSync').hidden = true; $('playPause').textContent = t('pause'); $('playPause').dataset.i18n = 'pause';
     reportNowPlaying(true);
     widget.getDuration((d) => { duration = d; $('tDur').textContent = fmt(d); });
@@ -109,22 +252,22 @@ function bindWidget() {
     if (can('control')) widget.getPosition((p) => { send({ type: 'control', action: 'play', position: p }); localUpdate(true, p); });
     else { quiet(); widget.pause(); status('noRights'); }                           // слухач не може вмикати за всіх
   });
-  widget.bind(E.PAUSE, () => {
+  on(E.PAUSE, () => {
     $('playPause').textContent = t('play'); $('playPause').dataset.i18n = 'play';
     reportNowPlaying(false);
     if (muted() || !can('control')) return;   // слухач без прав може поставити паузу лише собі
     widget.getPosition((p) => { send({ type: 'control', action: 'pause', position: p }); localUpdate(false, p); });
   });
-  widget.bind(E.SEEK, (e) => {
+  on(E.SEEK, (e) => {
     if (muted()) return;
     if (can('control')) { send({ type: 'control', action: 'seek', position: e.currentPosition }); localUpdate(roomState.playing, e.currentPosition); }
     else { quiet(); widget.seekTo(roomState.playing ? expectedPosition() : roomState.position); status('noRights'); }
   });
-  widget.bind(E.PLAY_PROGRESS, (e) => {
+  on(E.PLAY_PROGRESS, (e) => {
     $('tCur').textContent = fmt(e.currentPosition);
     if (!dragging && duration) $('seek').value = Math.round(e.currentPosition / duration * 1000);
   });
-  widget.bind(E.FINISH, () => {
+  on(E.FINISH, () => {
     // Для плейлиста чекаємо, поки закінчиться останній трек
     widget.getSounds((list) => widget.getCurrentSoundIndex((i) => {
       // шлемо id треку, що грав саме в нас: так запізнілий друг не пропустить наступний трек
@@ -134,6 +277,7 @@ function bindWidget() {
 }
 function localUpdate(playing, position) { roomState = { ...roomState, playing, position, updatedAt: Date.now() + clockOffset }; }
 function reportNowPlaying(playing) {
+  if (!widget) return;
   widget.getCurrentSound((s) => s && send({ type: 'nowPlaying', track: {
     title: (s.user ? s.user.username + ' — ' : '') + s.title, url: s.permalink_url, artwork: s.artwork_url, playing } }));
 }
@@ -169,8 +313,8 @@ $('addForm').onsubmit = (e) => {
 function renderRoom() {
   if (!roomState) return;
   const s = roomState, cur = s.current;
-  $('ownerLine').textContent = me.isOwner ? t('youOwner') : (s.ownerName ? t('ownerIs', { name: s.ownerName }) : '');
-  $('settingsCard').hidden = !me.isOwner;
+  $('ownerLine').textContent = isOwner ? t('youOwner') : t('ownerIs', { name: s.room.ownerName });
+  $('settingsCard').hidden = !isOwner; $('roomName').textContent = s.room.name;
   document.querySelectorAll('[data-perm]').forEach(cb => { cb.checked = !!s.settings[cb.dataset.perm]; });
   $('addForm').hidden = !can('add');
   $('nowTitle').textContent = cur ? cur.title : '';
@@ -186,25 +330,21 @@ function renderRoom() {
     const li = document.createElement('li'), txt = document.createElement('span');
     txt.append(`${i + 1}. ${it.title} `); const by = document.createElement('span'); by.className = 'muted small'; by.textContent = t('addedBy', { name: it.by }); txt.append(by);
     li.append(txt);
-    if (me.isOwner) { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = t('remove'); b.onclick = () => send({ type: 'removeQueued', id: it.id }); li.append(b); }
+    if (isOwner) { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = t('remove'); b.onclick = () => send({ type: 'removeQueued', id: it.id }); li.append(b); }
     $('queue').append(li);
   });
 }
 
-// ---------- Друзі та чат ----------
-function renderFriends(users) {
+// ---------- Хто в кімнаті та чат ----------
+function renderMembers() {
+  if (!roomState) return;
   $('friends').innerHTML = '';
-  for (const u of users) {
-    const li = document.createElement('li');
-    const art = u.track && u.track.artwork ? Object.assign(document.createElement('img'), { src: u.track.artwork, alt: '' }) : Object.assign(document.createElement('div'), { className: 'ph', textContent: '♪' });
-    const info = document.createElement('div');
-    const who = document.createElement('div'); who.innerHTML = '<span class="dot"></span>';
-    who.append(u.name + ' · ' + (u.room === room ? t('here') : t('inRoom', { room: u.room })));
-    if (u.room === room && roomState && u.name === roomState.ownerName) { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = t('owner'); who.append(tag); }
-    const what = document.createElement('div'); what.className = 'small muted';
-    if (u.track) { const a = Object.assign(document.createElement('a'), { href: u.track.url, target: '_blank', rel: 'noopener', textContent: u.track.title }); what.append(u.track.playing ? '▶ ' : '❚❚ ', a); }
-    else what.textContent = t('nothing');
-    info.append(who, what); li.append(art, info); $('friends').appendChild(li);
+  for (const u of roomState.members) {
+    const st = { online: true, track: u.track };
+    const li = personRow(u, st, []);
+    if (u.id === roomState.room.ownerId) { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = t('owner'); li.querySelector('.info div').append(tag); }
+    const rows = li.querySelectorAll('.info > div'); rows[2].remove(); if (!u.track) rows[1].textContent = '';
+    $('friends').append(li);
   }
 }
 const chatLog = [];
@@ -216,3 +356,5 @@ function addMsg(m, redraw) {
   $('messages').appendChild(li); $('messages').scrollTop = 1e9;
 }
 $('chatForm').onsubmit = (e) => { e.preventDefault(); const v = $('chatText').value.trim(); if (v) { send({ type: 'chat', text: v }); $('chatText').value = ''; } };
+
+boot();

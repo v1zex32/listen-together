@@ -1,7 +1,21 @@
+# Налаштування для Render: сайт + безкоштовна база PostgreSQL
 services:
   - type: web
     name: listen-together
     runtime: node
     plan: free
+    region: frankfurt
     buildCommand: npm install
     startCommand: npm start
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: listen-together-db
+          property: connectionString
+databases:
+  - name: listen-together-db
+    plan: free
+    region: frankfurt
+    databaseName: listen_together_db
+    user: listen_together_db_user
+    postgresMajorVersion: "17"

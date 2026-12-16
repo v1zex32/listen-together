@@ -16,19 +16,64 @@
   <select id="lang" aria-label="Language"></select>
 </div>
 
-<section id="join" class="card">
+<!-- Вхід / реєстрація -->
+<section id="auth" class="card narrow" hidden>
   <h1>Listen<br>Together</h1>
   <p class="muted" data-i18n="tagline"></p>
-  <label><span data-i18n="yourName"></span><input id="name" maxlength="30" data-i18n-ph="namePh"></label>
-  <label><span data-i18n="room"></span><input id="room" maxlength="30" data-i18n-ph="roomPh"></label>
-  <button id="joinBtn" data-i18n="enter"></button>
+  <div class="tabs"><button id="tabLogin" class="on" data-i18n="login"></button><button id="tabRegister" class="ghost" data-i18n="register"></button></div>
+  <form id="authForm" class="stack">
+    <label><span data-i18n="userId"></span><input id="aId" autocomplete="username" maxlength="20" data-i18n-ph="userIdPh" autocapitalize="none"></label>
+    <p id="idHint" class="muted small" data-i18n="idHint" hidden></p>
+    <label id="aNameRow" hidden><span data-i18n="yourName"></span><input id="aName" maxlength="30" data-i18n-ph="namePh"></label>
+    <label><span data-i18n="password"></span><input id="aPw" type="password" autocomplete="current-password"></label>
+    <button id="authBtn" data-i18n="login"></button>
+    <p id="authErr" class="err small"></p>
+  </form>
+</section>
+
+<!-- Головна -->
+<section id="home" hidden>
+  <header>
+    <div><b id="meName"></b> <span class="muted">@<span id="meId"></span></span></div>
+    <button id="logoutBtn" class="ghost" data-i18n="logout"></button>
+  </header>
+  <div class="layout">
+    <div>
+      <section class="card">
+        <h3 data-i18n="createRoom"></h3>
+        <form id="createForm"><input id="newRoomName" maxlength="40" data-i18n-ph="roomNamePh"><button data-i18n="create"></button></form>
+      </section>
+      <section class="card">
+        <h3 data-i18n="joinRoom"></h3>
+        <form id="joinForm"><input id="joinId" maxlength="6" data-i18n-ph="roomIdPh" autocapitalize="characters"><button data-i18n="enter"></button></form>
+        <p id="joinErr" class="err small"></p>
+      </section>
+      <section class="card" id="myRoomsCard" hidden>
+        <h3 data-i18n="myRooms"></h3>
+        <ul id="myRooms" class="rows"></ul>
+      </section>
+    </div>
+    <aside>
+      <section class="card">
+        <h3 data-i18n="findPerson"></h3>
+        <form id="findForm"><input id="findId" maxlength="20" data-i18n-ph="userIdPh" autocapitalize="none"><button data-i18n="look"></button></form>
+        <p id="findErr" class="err small"></p>
+        <ul id="found" class="rows people"></ul>
+      </section>
+      <section class="card">
+        <h3 data-i18n="friendsTitle"></h3>
+        <ul id="friendList" class="rows people"></ul>
+      </section>
+    </aside>
+  </div>
 </section>
 
 <main id="app" hidden>
   <header>
-    <h2 class="roomhead"><span data-i18n="roomTitle"></span> <span id="roomName"></span></h2>
+    <button id="backBtn" class="ghost" data-i18n="back"></button>
     <button id="shareBtn" class="ghost" data-i18n="invite"></button>
   </header>
+  <h2 class="roomhead"><span id="roomName"></span> <span class="muted">· ID <span id="roomIdLabel" class="mono"></span></span></h2>
   <p id="ownerLine" class="muted small"></p>
 
   <div class="layout">
@@ -74,8 +119,8 @@
         <label class="check"><input type="checkbox" data-perm="skip"><span data-i18n="s_skip"></span></label>
       </section>
       <section class="card">
-        <h3 data-i18n="friends"></h3>
-        <ul id="friends"></ul>
+        <h3 data-i18n="inThisRoom"></h3>
+        <ul id="friends" class="people"></ul>
       </section>
       <section class="card chat">
         <h3 data-i18n="chat"></h3>

@@ -5,5 +5,5 @@
   "description": "Слухати SoundCloud разом з друзями (прототип)",
   "main": "server.js",
   "scripts": { "start": "node server.js" },
-  "dependencies": { "ws": "^8.18.0" }
+  "dependencies": { "pg": "^8.13.0", "ws": "^8.18.0" }
 }
